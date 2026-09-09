@@ -1,0 +1,113 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`report rendering falls back to compact text in narrow terminals 1`] = `
+"run-chart · example
+build
+Duration: 1.000 s |
+Result: exit 0
+Observed CPU
+estimate (partial):
+avg 160.0%, max
+240.0%
+Observed CPU time
+estimate: 0.800 s
+CPU interval
+coverage: 0.500 s /
+1.000 s (50.0%)
+Max observed sum
+RSS: 48.0 MiB
+(partial)
+Max observed
+concurrent
+processes: 2
+Chart window:
+0.000–1.000 s
+
+CPU ·█··▁
+RSS ▁▅·█▃
+Sparklines: equal
+time bins; · =
+missing. CPU and RSS
+use separate scales.
+
+Warning: partial
+observations or
+missing
+measurements; gaps
+stay empty.
+100% CPU = one
+logical CPU.
+Sampling can miss
+brief work; summed
+RSS can count shared
+pages more than
+once.
+"
+`;
+
+exports[`report rendering renders deterministic compact sparklines 1`] = `
+"run-chart · example build
+Duration: 1.000 s | Result: exit 0
+Observed CPU estimate (partial): avg 160.0%, max 240.0%
+Observed CPU time estimate: 0.800 s
+CPU interval coverage: 0.500 s / 1.000 s (50.0%)
+Max observed sum RSS: 48.0 MiB (partial)
+Max observed concurrent processes: 2
+Chart window: 0.000–1.000 s
+
+CPU ·█··▁
+RSS ▁▅·█▃
+Sparklines: equal time bins; · = missing. CPU and RSS use
+separate scales.
+
+Warning: partial observations or missing measurements; gaps stay
+empty.
+100% CPU = one logical CPU. Sampling can miss brief work; summed
+RSS can count shared pages more than once.
+"
+`;
+
+exports[`report rendering renders separate CPU and RSS charts with numeric seconds and full statistics 1`] = `
+"run-chart · example build
+Duration: 1.000 s | Result: exit 0
+Observed CPU estimate (partial): avg 160.0%, max 240.0%
+Observed CPU time estimate: 0.800 s
+CPU interval coverage: 0.500 s / 1.000 s (50.0%)
+Max observed sum RSS: 48.0 MiB (partial)
+Max observed concurrent processes: 2
+Chart window: 0.000–1.000 s
+
+Observed CPU (%) [partial]
+
+   ▲                                                     
+240┤             ━                                       
+   │                                                     
+   │                                                     
+120┤                                                     
+   │                                                   ━ 
+   │                                                     
+  0┤                                                     
+   └┬─────────────────────────┬────────────────────────┬▶
+    0                        0.5                       1 
+                        Elapsed (s)
+
+Observed sum RSS (MiB) [partial]
+
+  ▲                                                     
+48┤                                      ━━┓            
+  │                                        ┗━━━┓        
+  │         ┏━━━━                              ┗━━━┓    
+24┤   ┏━━━━━┛                                      ┗━━━ 
+  │━━━┛                                                 
+  │                                                     
+ 0┤                                                     
+  └┬─────────────────────────┬────────────────────────┬▶
+   0                        0.5                       1
+                       Elapsed (s)
+
+Warning: partial observations or missing measurements; gaps stay
+empty.
+100% CPU = one logical CPU. Sampling can miss brief work; summed
+RSS can count shared pages more than once.
+"
+`;

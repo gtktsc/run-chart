@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["node", "jest"],
+    "paths": {
+      "@run-chart": ["./src/index.ts"],
+      "@cli/*": ["./src/cli/*"],
+      "@constants": ["./src/constants/index.ts"],
+      "@constants/*": ["./src/constants/*"],
+      "@fixtures/*": ["./src/__tests__/fixtures/*"],
+      "@helpers/*": ["./src/helpers/*"],
+      "@services/*": ["./src/services/*"],
+      "@model": ["./src/types/index.ts"],
+      "@model/*": ["./src/types/*"],
+      "@package": ["./package.json"]
+    }
+  },
+  "include": ["src", "tsdown.config.ts"]
+}
