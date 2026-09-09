@@ -7,9 +7,9 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import * as esm from '@gtktsc/run-chart';
+import * as esm from 'run-chart';
 
-const cjs = createRequire(import.meta.url)('@gtktsc/run-chart');
+const cjs = createRequire(import.meta.url)('run-chart');
 const execute = promisify(execFile);
 const bin = resolve('node_modules/.bin/run-chart');
 const cli = (args) => execute(bin, args, { timeout: 12000, maxBuffer: 2 * 1024 * 1024 });

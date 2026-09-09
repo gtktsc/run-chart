@@ -80,7 +80,7 @@ try {
     ],
     consumer,
   );
-  const installed = join(consumer, 'node_modules', '@gtktsc', 'run-chart');
+  const installed = join(consumer, 'node_modules', 'run-chart');
   const installedManifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
   assert.equal(
     installedManifest.dependencies['simple-ascii-chart'],
@@ -168,8 +168,8 @@ try {
       assert.deepEqual(signals.map((name) => process.listenerCount(name)), before);
       assert.ok(require.resolve('simple-ascii-chart').includes('node_modules'));
     };
-    verify(require('@gtktsc/run-chart'));
-    import('@gtktsc/run-chart').then(verify).catch((error) => { console.error(error); process.exitCode = 1; });
+    verify(require('run-chart'));
+    import('run-chart').then(verify).catch((error) => { console.error(error); process.exitCode = 1; });
   `;
   await writeFile(join(consumer, 'import-check.cjs'), importCheck);
   const imported = await node(['import-check.cjs'], consumer);
@@ -182,10 +182,10 @@ try {
       compareResults, renderComparisonResult, prepareTimeline, validateTimeline, iterateTimelineSamples,
       renderTimelineReport, iterateTimelineCsv, repeatCommand, parseSeries, serializeSeries, renderSeries,
       saveHistoryResult, saveHistorySeries, importHistoryArtifact, listHistory, readHistoryResult,
-      rebuildHistory, exportHistoryCsv, renderHistoryEntries } from '@gtktsc/run-chart';
+      rebuildHistory, exportHistoryCsv, renderHistoryEntries } from 'run-chart';
     import type { CommandSpec, RunOptions, RunResult, ReportOptions, CommandObservation, ProcessObservation,
       ObservationResult, LiveSample, ComparisonResult, TimelineWriter, RepeatOutcome, SeriesResult,
-      HistoryEntry, HistoryQueryOptions, HistorySaveOptions } from '@gtktsc/run-chart';
+      HistoryEntry, HistoryQueryOptions, HistorySaveOptions } from 'run-chart';
     const command: CommandSpec = { program: 'node', args: ['--version'] };
     const options: RunOptions = { intervalMs: DEFAULT_INTERVAL_MS, stdio: 'quiet', timeoutMs: 5000 };
     const report: ReportOptions = { summary: true, color: false, width: 80 };

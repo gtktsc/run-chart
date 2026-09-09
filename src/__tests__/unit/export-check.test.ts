@@ -23,7 +23,7 @@ describe('export-check archive preservation', () => {
       const script = join(directory, 'scripts/check-exports.mjs');
       const npm = join(directory, 'npm.cjs');
       const analyzer = join(directory, 'node_modules/@arethetypeswrong/cli/dist/index.js');
-      const existing = join(directory, 'gtktsc-run-chart-0.1.0.tgz');
+      const existing = join(directory, 'run-chart-0.1.0.tgz');
       const destinationFile = join(directory, 'destination.txt');
       const analyzedFile = join(directory, 'analyzer-called');
       await mkdir(join(directory, 'scripts'));

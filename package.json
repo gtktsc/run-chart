@@ -1,5 +1,5 @@
 {
-  "name": "@gtktsc/run-chart",
+  "name": "run-chart",
   "version": "0.1.0",
   "description": "Measure command CPU and memory, print terminal charts, and compare saved runs.",
   "type": "module",

@@ -1,4 +1,4 @@
-# @gtktsc/run-chart
+# run-chart
 
 Measure CPU and resident memory across observed process trees for commands, existing PIDs, or repeated workloads. View live status and charts, save private artifacts, export complete timelines, and check resource regressions.
 
@@ -30,7 +30,7 @@ node dist/cli.js doctor
 node dist/cli.js -- node --version
 ```
 
-The executable is `run-chart`; the npm package is `@gtktsc/run-chart`.
+The executable is `run-chart`; the npm package is `run-chart`.
 
 ### From a local tarball
 
@@ -38,14 +38,14 @@ Build a verified tarball, then install the CLI globally:
 
 ```sh
 npm run release:pack
-npm install -g ./gtktsc-run-chart-0.1.0.tgz
+npm install -g ./run-chart-0.1.0.tgz
 run-chart --help
 ```
 
 For API use, install it in your project:
 
 ```sh
-npm install /path/to/gtktsc-run-chart-0.1.0.tgz
+npm install /path/to/run-chart-0.1.0.tgz
 ```
 
 Use the tarball filename for your version; installation runs no builds or tests. It contains ESM, CommonJS, both TypeScript declaration formats, the executable, this README, and the license.
@@ -55,9 +55,9 @@ Use the tarball filename for your version; installation runs no builds or tests.
 Once a registry release is available, use:
 
 ```sh
-npm install -g @gtktsc/run-chart
+npm install -g run-chart
 # Or, for a project dependency:
-npm install @gtktsc/run-chart
+npm install run-chart
 ```
 
 These commands do not imply this checkout was published. See [Releasing](#releasing) for maintainer steps.
@@ -1006,7 +1006,7 @@ Public object types are readonly TypeScript contracts; ordinary result objects a
 Run a Node workload directly:
 
 ```ts
-import { runCommand, renderReport, type CommandSpec, type RunOptions } from '@gtktsc/run-chart';
+import { runCommand, renderReport, type CommandSpec, type RunOptions } from 'run-chart';
 
 const command: CommandSpec = {
   program: process.execPath,
@@ -1050,7 +1050,7 @@ Successful commands can lack measurements; failed commands can yield useful meas
 Use `require()` in a `.cjs` file. Await the run inside an async function:
 
 ```js
-const { runCommand, renderReport, RunChartError } = require('@gtktsc/run-chart');
+const { runCommand, renderReport, RunChartError } = require('run-chart');
 
 async function main() {
   const result = await runCommand(
@@ -1126,7 +1126,7 @@ Load a saved result and write a normalized copy from a `.mjs` file:
 
 ```js
 import { readFile, writeFile } from 'node:fs/promises';
-import { parseResult, renderReport, serializeResult } from '@gtktsc/run-chart';
+import { parseResult, renderReport, serializeResult } from 'run-chart';
 
 const result = parseResult(await readFile('run.json', 'utf8'));
 process.stdout.write(renderReport(result, { compact: true, width: 80 }));
@@ -1150,7 +1150,7 @@ Both string APIs enforce a 64 MiB UTF-8 limit. `parseResult` rejects malformed J
 Save this as `cancel-run.mjs`, run it with Node, and press Ctrl+C after `workload ready`. The wrapper forwards SIGINT/SIGTERM, awaits cleanup, and removes its listeners in `finally`.
 
 ```js
-import { runCommand } from '@gtktsc/run-chart';
+import { runCommand } from 'run-chart';
 
 const controller = new AbortController();
 const onSigint = () => controller.abort('SIGINT');
@@ -1190,7 +1190,7 @@ Pre-start cancellation rejects; post-start cancellation returns a result after c
 Use whole-run summaries for CI records, even when retained history is small. Keep unavailable values as `null`, and include quality, coverage, and termination alongside measurements.
 
 ```js
-import { runCommand } from '@gtktsc/run-chart';
+import { runCommand } from 'run-chart';
 
 const result = await runCommand(
   {
@@ -1246,7 +1246,7 @@ This custom record is not a `RunResult`; `show` and `compare` cannot read it. Us
 Set child overrides in `command.env`; unspecified variables remain inherited. This example changes `NODE_ENV`, adds `RUN_CHART_STAGE`, and removes `NPM_TOKEN` without changing the parent's environment.
 
 ```js
-import { runCommand } from '@gtktsc/run-chart';
+import { runCommand } from 'run-chart';
 
 const result = await runCommand(
   {
@@ -1280,7 +1280,7 @@ The child prints `nodeEnv: "test"`, `stage: "preview"`, and `npmTokenPresent: fa
 ### Receive live observations
 
 ```js
-import { observeCommand, renderReport } from '@gtktsc/run-chart';
+import { observeCommand, renderReport } from 'run-chart';
 
 const controller = new AbortController();
 const observation = observeCommand(
@@ -1310,7 +1310,7 @@ Keep callbacks short or move expensive work to a worker; synchronous code can bl
 ### Observe an existing PID from the API
 
 ```js
-import { observeProcess, serializeObservationResult } from '@gtktsc/run-chart';
+import { observeProcess, serializeObservationResult } from 'run-chart';
 
 const pid = Number(process.argv[2]);
 const observation = observeProcess(
@@ -1335,7 +1335,7 @@ Post-start abort resolves with `observation.reason: 'requested-stop'`; pre-start
 
 ```js
 import { readFile } from 'node:fs/promises';
-import { compareResults, parseResult, renderComparisonResult } from '@gtktsc/run-chart';
+import { compareResults, parseResult, renderComparisonResult } from 'run-chart';
 
 const [baseline, candidate] = await Promise.all(
   ['baseline.json', 'candidate.json'].map(async (path) =>
@@ -1366,7 +1366,7 @@ Inspect `comparison.check.metrics` for each metric's outcome and reason. `compar
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { validateTimeline, iterateTimelineCsv, renderTimelineReport } from '@gtktsc/run-chart';
+import { validateTimeline, iterateTimelineCsv, renderTimelineReport } from 'run-chart';
 
 const result = await validateTimeline('run.ndjson');
 console.log({ collected: result.history.collected, retained: result.history.retained });
@@ -1399,7 +1399,7 @@ Do not treat missing samples as recorded after a writer error.
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { repeatCommand, renderSeries } from '@gtktsc/run-chart';
+import { repeatCommand, renderSeries } from 'run-chart';
 
 const parent = await mkdtemp(join(tmpdir(), 'run-chart-series-'));
 const outputDir = join(parent, 'trials');
@@ -1444,7 +1444,7 @@ import {
   readHistoryResult,
   exportHistoryCsv,
   rebuildHistory,
-} from '@gtktsc/run-chart';
+} from 'run-chart';
 
 const directory = await mkdtemp(join(tmpdir(), 'run-chart-history-'));
 const result = await runCommand(
@@ -2048,7 +2048,7 @@ Releases use npm scripts and one CI workflow. There is no automated publication,
 Publication previews still create real temporary artifacts and consumers for verification. Only those temporary npm calls override inherited dry-run settings; see [npm lifecycle documentation](https://docs.npmjs.com/cli/v10/using-npm/scripts/#life-cycle-operation-order).
 
 1. Choose the version and update [Release notes](#release-notes); retain it for the same unreleased candidate. To bump without commits or tags, use `npm version patch --no-git-tag-version`, substituting `minor`, `major`, or an explicit version.
-2. Run `npm ci` and `npm run release:pack`. A failed check stops creation of the final `gtktsc-run-chart-<version>.tgz`.
+2. Run `npm ci` and `npm run release:pack`. A failed check stops creation of the final `run-chart-<version>.tgz`.
 3. Complete platform verification, run `npm audit`, and inspect documentation, package files, declarations, executable mode, and external dependency. Verify help, `doctor`, normal/nonzero/timeout runs, private JSON, offline formats, and comparisons; integration and consumer tests cover most paths.
 4. After approval, the maintainer publishes from the checkout with `npm publish --access public`. Publishing a `.tgz` skips the checkout's `prepublishOnly` guard.
 
@@ -2057,8 +2057,8 @@ Version bumps update both manifests; builds read CLI and saved-result versions f
 Inspect the verified local artifact:
 
 ```sh
-tar -tzf gtktsc-run-chart-0.1.0.tgz
-shasum -a 256 gtktsc-run-chart-0.1.0.tgz
+tar -tzf run-chart-0.1.0.tgz
+shasum -a 256 run-chart-0.1.0.tgz
 ```
 
 The checksum identifies that exact tarball. Keep it outside this README, which the tarball contains.
