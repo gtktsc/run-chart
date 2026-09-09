@@ -1,8 +1,8 @@
 # @gtktsc/run-chart
 
-Measure CPU and resident memory across an observed process tree. Run a command, observe an existing PID, or explicitly repeat a workload. View live status and terminal charts, save private artifacts, export complete timelines, and check resource regressions.
+Measure CPU and resident memory across observed process trees for commands, existing PIDs, or repeated workloads. View live status and charts, save private artifacts, export complete timelines, and check resource regressions.
 
-Use it for builds, tests, imports, and other command-line workloads. Command runs measure from spawn to leader exit; existing-process observations use an explicit time window. CPU100 means one logical CPU; memory is the simultaneous sum of observed RSS.
+Measure builds, tests, imports, and other commands from spawn to leader exit; use explicit windows for existing processes. CPU100 means one logical CPU; memory is the simultaneous sum of observed RSS.
 
 This sampling monitor does not profile functions or run statistical benchmarks.
 
@@ -10,12 +10,14 @@ This sampling monitor does not profile functions or run statistical benchmarks.
 
 - **Node.js 22.18.0 or later**, with ESM and CommonJS support.
 - **Linux** with readable `/proc` and `/usr/bin/getconf`, or **macOS** with `/bin/ps`, for collection.
-- A terminal or text destination. Piped input and redirected output work; no PTY is provided.
+- A terminal or text destination; pipes and redirection work, but no PTY is provided.
 - Saved JSON parsing, reporting, exports, and comparisons need no collection backend. Windows cannot collect runs.
 
-Both builds keep `simple-ascii-chart@6.0.0` and `simple-csv-tools@1.0.0` as external runtime dependencies. History loads the ESM CSV dependency asynchronously; existing CommonJS imports and synchronous reporting APIs remain supported. Collection follows operating-system process permissions.
+Both builds require external dependencies `simple-ascii-chart@6.0.0` and `simple-csv-tools@1.0.0`. History loads the ESM CSV dependency asynchronously; CommonJS imports and synchronous reporting remain supported.
 
-Collection needs no Python, root access, or background service. The full CSV dependency includes native compression and spreadsheet features; history uses its CSV codecs and table transforms. The monitor uses no telemetry or global configuration file.
+Collection follows OS process permissions and needs no Python, root access, or background service. The monitor uses no telemetry or global configuration file.
+
+The CSV dependency includes native compression and spreadsheet features. History uses its CSV codecs and table transforms.
 
 ## Installation
 
@@ -85,7 +87,7 @@ run-chart run --history-dir .run-chart-history --label build -- npm run build
 run-chart history list --history-dir .run-chart-history
 ```
 
-History copies complete saved captures and maintains a versioned CSV summary catalog. It works without `--output`; recording remains opt-in. See [Persistent run history](#persistent-run-history).
+[Persistent run history](#persistent-run-history) archives saved captures and maintains a versioned CSV summary catalog. It is opt-in and works without `--output`.
 
 Limit execution time and print statistics:
 
@@ -293,7 +295,9 @@ run-chart doctor
 
 Every command accepts `-h` / `--help` and `-V` / `--version`. Use `run-chart show --help` for saved-result options.
 
-Options belong to their command. Unknown options, missing values, extra positional arguments, and incompatible flags are errors before any workload starts. Unknown option names can include a bounded typo suggestion; diagnostics do not echo child arguments or option values. `doctor` accepts only help and version.
+Use each command's supported options; `doctor` accepts only help and version. Unknown options, missing values, extra arguments, and incompatible flags fail before the workload starts.
+
+Unknown options may include a bounded typo suggestion. Diagnostics omit child arguments and option values.
 
 ### Run options
 
@@ -324,13 +328,13 @@ run-chart run --interval 100 --output build.json -- npm run build
 | `-h`, `--help`          | Print help                                                                          | —                                                            |
 | `-V`, `--version`       | Print package version                                                               | —                                                            |
 
-Run, attach, and repeat integer options require decimal digits: `1000` is valid; `1s`, `1e3`, `100.5`, and negative values are rejected. Comparison thresholds have separate decimal rules. Do not combine `--summary` and `--compact`.
+Run, attach, and repeat integer options require decimal digits: use `1000`, not `1s`, `1e3`, `100.5`, or negative values. Comparison thresholds use separate decimal rules.
 
-Effective widths below 48 columns use compact rendering automatically. `--summary` still suppresses charts.
+Widths below 48 columns use compact rendering; `--summary` suppresses charts. Do not combine `--summary` and `--compact`.
 
-The first `--` separates monitor options from the workload. Everything afterward, including flags and extra separators, passes through as individual arguments.
+The first `--` separates monitor options from the workload. Later arguments, including flags and extra separators, pass through unchanged.
 
-The monitor uses `spawn(program, args)` with `shell: false`; it neither splits arguments again nor interprets shell syntax. Your invoking shell still handles quoting, variable expansion, and redirection before the monitor starts.
+The monitor uses `spawn(program, args)` with `shell: false`, without splitting arguments or interpreting shell syntax. Your shell handles quoting, expansion, and redirection first.
 
 ```sh
 run-chart -- node -e 'console.log(process.argv.slice(1))' -- 'two words' '$HOME'
@@ -342,7 +346,7 @@ The workload receives `two words` and literal `$HOME`. Put workload help after t
 
 `--output -` creates a file named `-`; it does not send JSON to stdout.
 
-Labels are public, bounded, and stripped of terminal controls; arbitrary secrets are not redacted. Use a short description such as `production build`; omit arguments, tokens, and private paths.
+Use a short public label such as `production build`; omit arguments, tokens, and private paths. Labels have length limits and lose terminal controls, but secrets are not redacted.
 
 ### Artifact preflight and child logs
 
@@ -352,13 +356,19 @@ run-chart --output build.json --timeline build.ndjson \
   -- npm run build
 ```
 
-All requested destinations are checked before the workload starts. Existing files, symlinks, unavailable parent directories, and aliases between result, timeline, its `.partial` file, and child logs fail early. Case and Unicode aliases follow the destination filesystem's actual behavior. Explicit JSON, timeline, and log destinations require existing parent directories; history creates its private directory when needed.
+Preflight rejects existing files, symlinks, unavailable parents, and aliases among JSON, timeline, `.partial`, and child-log paths before execution. Alias checks follow the filesystem's case and Unicode rules.
 
-JSON uses an exclusive same-directory temporary file with mode `0600`. Successful completion writes and syncs that file, then publishes it with an atomic hard link that refuses a concurrently created destination. Preflight cannot guarantee future free space or permissions; a late write, sync, or publication failure remains an error. Filesystems must support hard links; no overwrite fallback exists.
+JSON, timeline, and log parents must exist. History creates its private directory when needed.
 
-Child logs are exclusive `0600` files passed directly as inherited descriptors. The monitor does not pump or buffer their contents, and no shell is needed. Stdin remains inherited. `--quiet-child` silences only streams without an explicit log path; an explicit log still receives its stream. Log contents are separate from saved measurement artifacts and can contain whatever the workload writes.
+JSON is written and synced to an exclusive same-directory `0600` temporary file, then published through an atomic hard link. Concurrent destinations are preserved; hard-link support is required, with no overwrite fallback.
 
-Pre-start failure or cancellation removes reservations and newly opened empty logs. After a run produces a result, logs remain available even if a later artifact or report fails. A late tool failure changes status `0` to `1` while preserving an existing nonzero workload, signal, or timeout status.
+Preflight cannot guarantee later free space or permissions. Late write, sync, and publication failures remain errors.
+
+Child logs use exclusive `0600` files inherited directly by the workload, without a shell or monitor buffering. Stdin remains inherited; `--quiet-child` silences only streams without an explicit log path.
+
+Logs are separate from measurements and may contain anything the workload writes. Pre-start failure or cancellation removes reservations and newly opened empty logs.
+
+Once a run produces a result, logs survive later artifact or report failures. A late tool failure changes status `0` to `1`, preserving any nonzero workload, signal, or timeout status.
 
 ### Live status
 
@@ -366,9 +376,11 @@ Pre-start failure or cancellation removes reservations and newly opened empty lo
 run-chart --live --interval 100 -- npm run build
 ```
 
-`--live` displays elapsed time, latest CPU/RSS, observed process count, and quality on terminal stderr. Updates use bounded pending writes and replace a single line; slow terminal output does not create an unbounded progress queue. The line is cleared before the final report.
+`--live` shows elapsed time, latest CPU/RSS, process count, and quality on one terminal stderr line. Pending writes are bounded, and the line clears before the final report.
 
-Redirected stderr and `TERM=dumb` receive only the final report. `--live` works with `run`, `attach`, and `repeat`; it changes presentation, not sample retention. Use the [live API](#receive-live-observations) for application consumers and a timeline when every sample must be saved.
+Use `--live` with `run`, `attach`, or `repeat`; retention stays unchanged. Redirected stderr and `TERM=dumb` receive only the final report.
+
+Use the [live API](#receive-live-observations) for application consumers. Record a timeline to save every sample.
 
 ### Complete timelines
 
@@ -380,13 +392,23 @@ run-chart show run.ndjson --format csv > all-samples.csv
 run-chart show run.ndjson --format json > final-result.json
 ```
 
-Ordinary JSON retains the latest `maxSamples` observations plus whole-run statistics. `--timeline` separately records every observation in NDJSON: a format header, ordered sample records numbered from `1`, and a footer containing the original final `RunResult`. The footer keeps its bounded retained tail; it does not fabricate an unlimited result.
+Ordinary JSON retains the latest `maxSamples` observations and whole-run statistics. `--timeline` records every observation separately in NDJSON.
 
-Recording reserves a private `<path>.partial` file before spawn. The writer's byte queue defaults to 1 MiB, including its active write. It never waits for a slow disk from the collector. Overflow or disk failure stops recording, reports an error, and retains the incomplete `.partial` while the workload and ordinary measurement continue. Finalization validates the complete artifact and publishes it atomically without overwriting. A recording canceled before any sample removes its empty partial file.
+Each timeline has a header, ordered samples numbered from `1`, and the original final `RunResult` as its footer. The footer retains its bounded sample tail.
 
-`show` recognizes the header regardless of the filename extension. Text renders the full time range using bounded bins that preserve extrema and missing-data gaps; CSV exports every timeline sample. JSON exports the footer's original final result and warns when that result omits earlier samples. It is a bounded-tail export, not conversion of the whole timeline into one JSON array.
+Recording reserves a private `<path>.partial` before spawn. Its byte queue defaults to 1 MiB, including the active write, and never blocks collection on disk output.
 
-Replay checks the complete file before producing a report or CSV header: header/footer, sequence, chronology, summary, peaks, and retained-tail consistency must agree. Truncated or contradictory partial files are not complete timelines. Keep a partial file for diagnosis; do not rename it to imply successful recording. Completed timeline size is not limited to 64 MiB; individual sample records are limited to 1 MiB and the final result to 64 MiB. Readers use bounded buffers and retained evidence rather than loading all samples.
+Overflow or disk failure stops recording, reports an error, and preserves `.partial`; the workload and ordinary measurement continue. Finalization validates and atomically publishes complete recordings without overwriting.
+
+Cancellation before the first sample removes the empty partial file. Keep other partial files for diagnosis; renaming them does not make them complete timelines.
+
+`show` detects timelines by their header, regardless of filename extension. Text covers the full time range with bounded bins preserving extrema and gaps; CSV exports every sample.
+
+JSON exports the footer's bounded final result and warns about omitted earlier samples. It does not expand the full timeline into one JSON array.
+
+Replay validates the header/footer, sequence, chronology, summary, peaks, and retained tail before emitting reports or CSV headers. Truncated or contradictory files are rejected.
+
+Timelines may exceed 64 MiB; sample records are limited to 1 MiB and the final result to 64 MiB. Readers use bounded buffers and retained evidence.
 
 ### Process contributors and peaks
 
@@ -395,13 +417,19 @@ run-chart --top-processes 5 --interval 100 --output processes.json \
   -- node examples/process-tree.mjs
 ```
 
-`--top-processes N` stores separate top-N CPU and RSS lists for each snapshot. A process can rank in either or both lists. Each entry records PID, PPID, an opaque identity derived from PID and start identity, the observed parent's identity when available, own CPU/RSS, and quality. It includes no process name, command line, arguments, or environment.
+`--top-processes N` stores separate top-N CPU and RSS lists per snapshot; a process may appear in both. Entries include PID, PPID, own CPU/RSS, quality, an opaque PID/start identity, and the observed parent's identity when available.
 
-These are snapshot contributors, not lifetime rankings. CPU describes comparable own-process deltas for that interval; new processes, reused PIDs, resets, and gaps need fresh baselines. `parentProcessId: null` means the parent's identity was not included in that observation.
+Entries omit names, command lines, arguments, and environment. `parentProcessId: null` means the observation did not include the parent's identity.
 
-`summary.peaks.cpu` and `.rss` preserve the earliest observation of each whole-run maximum and its corresponding contributor list. CPU peak values use percent; RSS peak values use bytes. Peaks survive numeric history eviction and detail pruning. Their lists identify only the selected contributors at that simultaneous snapshot; summing individual process RSS maxima would produce a different, invalid aggregate.
+Rankings cover each snapshot, not process lifetimes. CPU uses comparable own-process deltas; new processes, reused PIDs, resets, and gaps need fresh baselines.
 
-Numeric history and contributor detail have independent bounds. Numeric samples obey `maxSamples`; retained CPU/RSS list rows share a 20,000-row budget. When that budget fills, the oldest sample detail blocks are removed while numeric samples remain. `history.processDetailsDropped` counts removed blocks, not rows. A complete timeline records the original detail before this retained-history pruning.
+`summary.peaks.cpu` and `.rss` preserve the earliest whole-run maxima and their contributor lists through history eviction and detail pruning. CPU peaks use percent; RSS peaks use bytes.
+
+Peak lists contain selected contributors from that simultaneous snapshot. Never sum individual process RSS maxima to calculate aggregate peak RSS.
+
+Numeric samples obey `maxSamples`; CPU/RSS contributor lists share a separate 20,000-row budget. When full, the oldest detail blocks are removed while numeric samples remain.
+
+`history.processDetailsDropped` counts removed blocks, not rows. Complete timelines record detail before pruning.
 
 ### Observe an existing process
 
@@ -412,13 +440,21 @@ run-chart show observation.json --summary
 run-chart show observation.json --format csv > observation-samples.csv
 ```
 
-Use the actual PID of the process to inspect. Both `--pid` and `--duration` are required. PID is an integer `1`–`2147483647`; duration is an integer `1`–`2147483647` milliseconds. Attach also accepts `--interval`, `--max-samples`, `--top-processes`, `--label`, `--output`, `--live`, `--history-dir`, and the normal report presentation options. It accepts no workload separator, child-log options, `--cwd`, or command timeout.
+Set `--pid` to the actual target PID and `--duration` to the observation window in milliseconds. Both are required integers from `1` to `2147483647`.
 
-Attach observes the target and discovered descendants without claiming ownership of their process group. Deadline, Ctrl+C, SIGTERM, and API cancellation stop collection only; the target is never signaled or killed. Observation stops when the target disappears or its start identity changes. A target that cannot be identified initially produces `target-unavailable`.
+Attach accepts `--interval`, `--max-samples`, `--top-processes`, `--label`, `--output`, `--live`, `--history-dir`, and report presentation options. It rejects workload separators, child-log options, `--cwd`, and command timeouts.
 
-Saved `ObservationResult` uses `kind: 'observation'`, target identity, requested window, and an observation stop reason. It has no `termination` object or invented target exit code. Duration and target-exit observations return CLI status `0`; unavailable or changed target identity returns `1`; SIGINT/SIGTERM returns `130`/`143`.
+Attach observes the target and discovered descendants without owning their process group or signaling them. Deadline, Ctrl+C, SIGTERM, and API cancellation stop collection only.
 
-Compare two observation artifacts with `compare`. CPU/RSS checks require both requested windows to finish and those windows to match. Duration checks are inconclusive because an observation window is not workload completion time. Comparing a spawned run with an observation remains descriptive; requested checks are inconclusive.
+Observation stops when the target disappears or its start identity changes. Failure to identify the initial target produces `target-unavailable`.
+
+`ObservationResult` stores `kind: 'observation'`, target identity, requested window, and stop reason. It has no `termination` object or target exit code.
+
+Duration and target-exit observations return status `0`; unavailable or changed identity returns `1`. SIGINT/SIGTERM returns `130`/`143`.
+
+Use `compare` for two observations; CPU/RSS checks require matching, fully completed windows. Duration checks remain inconclusive because observation windows do not measure workload completion.
+
+Comparing a spawned run with an observation is descriptive. Requested checks are inconclusive.
 
 ### Repeat a workload
 
@@ -431,23 +467,37 @@ run-chart show "$series_parent/builds/series.json" --format json > series-copy.j
 run-chart show "$series_parent/builds/run-0001.json" --format csv > first-run.csv
 ```
 
-`repeat` requires `--runs` (`1`–`1000`) and `--output-dir`, which must name a new directory. `--warmup` accepts `0`–`1000` and defaults to `0`. Warmups and measured trials execute sequentially, with no parallelism, implicit retry, or automatic rerun.
+`repeat` requires `--runs` (`1`–`1000`) and a new `--output-dir`; `--warmup` accepts `0`–`1000` and defaults to `0`. Warmups and trials run sequentially without retries or automatic reruns.
 
-Repeat accepts `--interval`, `--max-samples`, `--top-processes`, `--timeout`, `--quiet-child`, `--label`, `--cwd`, `--live`, `--history-dir`, and report presentation options. Timeout applies separately to each attempt. `--output`, `--timeline`, `--child-stdout`, and `--child-stderr` are not repeat options. Aggregate reports have no charts; `--summary` and `--compact` retain the same series statistics.
+Repeat accepts `--interval`, `--max-samples`, `--top-processes`, `--timeout`, `--quiet-child`, `--label`, `--cwd`, `--live`, `--history-dir`, and report presentation options. Timeout applies to each attempt separately.
 
-The new directory uses mode `0700`; artifacts use `0600`. Each completed attempt is saved independently as `warmup-0001.json`, `run-0001.json`, and so on. `series.json` is a compact, versioned manifest with attempt metadata, filenames, completion reason, and descriptive statistics. It does not embed all samples or replay saved commands.
+Repeat rejects `--output`, `--timeline`, `--child-stdout`, and `--child-stderr`. Reports have no charts; `--summary` and `--compact` show the same series statistics.
 
-The first failed workload, timeout, interruption, backend error, or artifact error stops the series. No next attempt starts. Completed run files remain, and graceful stopping writes a partial-series manifest when possible. The original child/signal/timeout status is preserved; an artifact failure after otherwise successful execution returns `1`. A failed final manifest publication is explicit even when individual run files were saved.
+The directory uses mode `0700`; artifacts use `0600`. Completed attempts are saved separately as `warmup-0001.json`, `run-0001.json`, and so on.
 
-Statistics report median, minimum, maximum, included count, and excluded count independently for duration, observed CPU time, and maximum summed RSS. Warmups never enter these distributions. Failed measured attempts are excluded; CPU/RSS additionally require complete quality and at least 90% interval coverage. No eligible values produce `null`, not zero. Excluded counts cover executed measured attempts; unstarted attempts are visible from requested versus attempted counts.
+The versioned `series.json` manifest contains attempt metadata, filenames, completion reason, and descriptive statistics. It neither embeds all samples nor replays saved commands.
 
-Stdin is shared across sequential attempts, not recorded or replayed. A first attempt can consume input that later attempts will no longer receive. Workload side effects, caches, and warmup behavior remain the caller's responsibility. These distributions do not establish statistical significance or control host noise.
+The first failed workload, timeout, interruption, backend error, or artifact error stops the series. Completed files remain; graceful stopping writes a partial-series manifest when possible.
+
+Child, signal, and timeout status are preserved; artifact failure after otherwise successful execution returns `1`. Final manifest publication failures are reported even when individual files were saved.
+
+Duration, observed CPU time, and maximum summed RSS each report median, minimum, maximum, included count, and excluded count. Warmups and failed measured attempts are excluded.
+
+CPU/RSS also require complete quality and at least 90% interval coverage. Metrics with no eligible values are `null`.
+
+Excluded counts cover executed measured attempts. Compare requested and attempted counts to identify unstarted attempts.
+
+Attempts share stdin without recording or replay, so earlier attempts can consume later attempts' input. Account for workload side effects, caches, and warmups yourself.
+
+These distributions neither establish statistical significance nor control host noise.
 
 `show series.json` supports text and JSON. Sample CSV and comparison of series manifests are rejected; choose a saved individual run for those operations.
 
 ### Persistent run history
 
-`--history-dir DIR` on `run`, `attach`, or `repeat` stores private copies of captured measurements and updates `runs.csv`. No history is collected without the flag. The directory is preflighted before capture; catalog transformations run after capture, outside the sampling loop. History must not overlap another requested output file or a repeated-run output directory.
+Add `--history-dir DIR` to `run`, `attach`, or `repeat` to archive private captures and update `runs.csv`. History is disabled without this flag.
+
+Preflight checks the directory before capture; catalog transformations run afterward, outside sampling. Keep history separate from other requested output files and repeated-run directories.
 
 ```sh
 run-chart run --history-dir .run-chart-history --label build -- npm run build
@@ -458,11 +508,19 @@ run-chart history import build.ndjson --history-dir .run-chart-history
 run-chart history import trial-results/series.json --history-dir .run-chart-history
 ```
 
-Imports validate JSON runs, non-owning observations, complete timelines, and series manifests before indexing them. Imported measurement files are copied and canonicalized; the input remains unchanged. Unknown execution fields are excluded by existing serializers. Series imports explicitly validate referenced attempt files against manifest evidence. Individual attempt names, measured/warmup phase, and grouping survive archiving and rebuild. A series manifest itself is not a comparable measurement.
+Imports validate JSON runs, non-owning observations, complete timelines, and series manifests before indexing. They canonicalize copies, exclude unknown execution fields, and leave inputs unchanged.
 
-Standalone IDs derive from the canonical capture's SHA-256 digest. Reimporting the same capture is idempotent. Series IDs derive from the canonical manifest; attempt IDs also include phase and index. These IDs remain recoverable when the CSV catalog is lost. Deleting an original input file does not break its archived copy. A timeline reimport must match the complete recording bytes; a different recording with the same retained-result footer is rejected without overwriting the archive.
+Series imports validate referenced attempts against the manifest; attempt names, measured/warmup phase, and grouping survive archiving and rebuild. The manifest itself is not a comparable measurement.
 
-History retains the samples available in each capture. JSON containing only a retained tail cannot recover earlier observations. To retain a full recording, use `run --timeline FILE --history-dir DIR`, or explicitly import a complete timeline. Raw child logs are never copied into history.
+Standalone IDs use the canonical capture's SHA-256 digest; series IDs use the canonical manifest. Attempt IDs also include phase and index.
+
+Reimporting a capture is idempotent, and IDs remain recoverable after catalog loss. Archived copies survive deletion of their original inputs.
+
+Timeline reimports must match every recording byte. Different recordings with the same retained-result footer are rejected without overwriting the archive.
+
+History preserves available samples; JSON tails cannot recover earlier observations. Use `run --timeline FILE --history-dir DIR` or import a complete timeline to archive every recorded sample.
+
+History never copies raw child logs.
 
 #### History queries and exports
 
@@ -477,7 +535,9 @@ run-chart history show CAPTURE_ID --history-dir .run-chart-history --timeline --
 run-chart history compare BASELINE_ID CANDIDATE_ID --history-dir .run-chart-history
 ```
 
-Replace the uppercase IDs with complete identifiers from `history list`. `show` and `compare` verify archived capture bytes and use existing report/comparison logic. `show --timeline` requires an associated complete recording. Comparison accepts the same quality-aware `--check`, threshold, and output options as ordinary `compare`.
+Replace uppercase IDs with complete identifiers from `history list`. History `show` and `compare` verify archived bytes and use the ordinary reporting and comparison logic.
+
+`show --timeline` requires an associated complete recording. History comparisons accept the ordinary quality-aware `--check`, threshold, and output options.
 
 | List option                       | Meaning                                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -491,9 +551,15 @@ Replace the uppercase IDs with complete identifiers from `history list`. `show` 
 | `--format text`, `json`, or `csv` | Output format; default text.                                                                   |
 | `--columns NAMES`                 | Unique comma-separated catalog fields in desired order; requires CSV output.                   |
 
-The catalog stores raw milliseconds, bytes, and percentages without display rounding. Whole-run metrics come from validated summaries, including after sample eviction. Quality, coverage, outcome, platform/runtime context, series membership, and retained/dropped counts remain attached to each entry. `simple-csv-tools` handles encoding, parsing, selecting, filtering, and sorting; run-chart owns domain-specific metric definitions and validation.
+The catalog stores unrounded milliseconds, bytes, and percentages from validated whole-run summaries, including after sample eviction. Each entry retains quality, coverage, outcome, platform/runtime context, series membership, and retained/dropped counts.
 
-CSV headers use `HistoryEntry` field names. Text cells contain JSON string literals, and nullable text uses JSON `null`; numbers and booleans use their exact scalar spellings, with empty cells for unavailable numeric/boolean values. This explicit codec preserves embedded CR, CRLF, quotes, Unicode, null, and numeric zero across rewrites with the dependency's current writer. `--format json` exposes ordinary typed objects. A projected CSV export uses the same lossless cells; it is a view, not an importable full catalog.
+`simple-csv-tools` handles encoding, parsing, selection, filtering, and sorting. run-chart defines and validates metrics.
+
+CSV headers use `HistoryEntry` field names; text cells use JSON string literals, with JSON `null` only for nullable text. Numbers and booleans use exact scalar spellings, with empty cells for unavailable values.
+
+This codec preserves embedded CR, CRLF, quotes, Unicode, null, and numeric zero across rewrites. `--format json` returns ordinary typed objects.
+
+Projected CSV exports preserve the same lossless cells. They are views, not importable full catalogs.
 
 #### History files and recovery
 
@@ -508,19 +574,29 @@ history/
   series/<series-id>/warmup-0001.json
 ```
 
-History directories must be private (`0700`) and must not be symlinks. New directories are created with that mode; files use `0600`. Existing permissive directories are rejected without changing their permissions. Canonical catalogs have an exact version-one header, strict typed fields, unique IDs, a maximum of 100000 entries, and a 64 MiB byte limit. Lists and sorts operate in memory within those limits. Timeline copies and validation stream their contents.
+History creates directories with mode `0700` and files with `0600`. Existing directories must be private and cannot be symlinks; permissive directories are rejected without changing permissions.
 
-Cooperating writers use an exclusive `.history.lock` for catalog updates, re-read the latest catalog under that lock, then write/sync a same-directory temporary file and atomically replace the catalog. Lock acquisition waits up to two seconds. A catalog failure leaves already published captures available for recovery. History failure changes a successful workload's status to `1`, preserving an existing nonzero workload, timeout, or signal status.
+Catalogs require an exact version-one header, strict typed fields, and unique IDs, within 100000 entries and 64 MiB. Lists and sorts run in memory; timeline copying and validation stream their contents.
+
+Cooperating writers wait up to two seconds for exclusive `.history.lock`, then reread the catalog under that lock. They write and sync a same-directory temporary file before atomically replacing the catalog.
+
+Catalog failures preserve published captures for recovery. History failures change status `0` to `1`, preserving nonzero workload, timeout, or signal status.
 
 ```sh
 run-chart history rebuild --history-dir .run-chart-history
 ```
 
-Rebuild validates original captures, regenerates their current projections, and rewrites the derived CSV while preserving IDs. It also indexes complete captures orphaned by interrupted catalog publication. The previous catalog bytes are saved as private `runs.previous.csv`; originals remain unchanged. Malformed catalogs never silently become empty history. Corrupt or missing original evidence cannot be recreated by rebuilding. Rebuild holds the writer lock while scanning; run it when other writers can wait or retry.
+Rebuild validates original captures and regenerates CSV projections with unchanged IDs, including captures orphaned by interrupted catalog publication. It preserves originals and saves the previous catalog bytes as private `runs.previous.csv`.
 
-After a crashed writer, `.history.lock` may remain. Verify no history writer is running before manually removing that lock; the app never steals a lock based only on its age. Partial staging directories are not indexed. The durability boundary covers cooperating processes on supported local filesystems, not distributed or network-filesystem transactions.
+Malformed catalogs never silently become empty history; rebuild cannot recreate corrupt or missing evidence. Run rebuild when other writers can wait or retry, because scanning holds the writer lock.
 
-The initial catalog schema is version one. Existing saved-result schemas are imported through their validators; unknown future catalog schemas are rejected. Rebuild is the supported way to refresh derived data from original captures as projections evolve. Editing raw measurements, arbitrary code execution, metadata CRUD, and deleting captures are not history commands.
+Crashes may leave `.history.lock`; verify no history writer is running before removing it manually. The app never steals locks based on age.
+
+Partial staging directories are not indexed. Durability covers cooperating processes on supported local filesystems, excluding distributed and network-filesystem transactions.
+
+The catalog uses schema version one and rejects unknown future versions. Existing saved-result schemas pass through their validators during import.
+
+Use rebuild to refresh derived data as projections evolve. History commands do not edit raw measurements, execute arbitrary code, manage metadata, or delete captures.
 
 ### Saved reports and exports
 
@@ -533,7 +609,7 @@ run-chart show build.json --format json > normalized.json
 run-chart show build.json --format csv > samples.csv
 ```
 
-`show` requires one file; `--format` accepts `text` (default), `json`, or `csv`. Only text accepts `--summary`, `--compact`, `--width`, and `--no-color`; JSON and CSV reject all four. Help and version work with every format.
+`show` takes one file and accepts `--format text` (default), `json`, or `csv`. Only text accepts `--summary`, `--compact`, `--width`, and `--no-color`; help and version work with every format.
 
 | Artifact          | Text                                     | JSON                                  | CSV                                       |
 | ----------------- | ---------------------------------------- | ------------------------------------- | ----------------------------------------- |
@@ -542,11 +618,13 @@ run-chart show build.json --format csv > samples.csv
 | Complete timeline | Full-history charts and original summary | Final bounded `RunResult` from footer | Every recorded sample                     |
 | Series manifest   | Descriptive attempt statistics           | Validated `SeriesResult`              | Unsupported; select an individual attempt |
 
-Input must be a regular UTF-8 file. Ordinary run, observation, and series JSON are limited to 64 MiB; timelines have bounded record sizes and can be larger. Directories, pipes, and devices are rejected.
+Use a regular UTF-8 file; directories, pipes, and devices are rejected. Run, observation, and series JSON are limited to 64 MiB; timelines may be larger but have bounded record sizes.
 
 There is no stdin mode: `show -` reads a file named `-`. Write dash-prefixed filenames as `./-filename.json`; offline commands reject a workload separator.
 
-Validation precedes output; invalid JSON, unsupported schema versions, and contradictory summaries produce neither partial reports nor retention warnings. JSON exports discard unknown fields; older version-one runs remain readable with absent optional metrics left absent. Manifest filenames are inert references; `show` does not open or execute their contents.
+Validation precedes output; invalid JSON, unsupported schemas, and contradictory summaries produce neither partial reports nor retention warnings. JSON exports discard unknown fields and leave missing optional metrics absent in older version-one runs.
+
+Manifest filenames are inert references. `show` neither opens nor executes their contents.
 
 CSV has a header and one row per exported observation, in this order:
 
@@ -565,9 +643,11 @@ CSV has a header and one row per exported observation, in this order:
 | `cpu_breakdown_quality`  | Quality of the user/system pair         |
 | `rss_quality`            | RSS quality                             |
 
-Unavailable numeric cells are empty; measured zero remains `0`. CSV omits labels, contributor lists, and whole-run summaries. For ordinary run/observation JSON, stderr reports how many earlier samples were dropped; complete timeline CSV contains those earlier samples.
+Unavailable numeric cells are empty; measured zero remains `0`. CSV omits labels, contributor lists, and whole-run summaries.
 
-Shell redirection controls export permissions and overwrites; it lacks `--output`'s private, no-overwrite creation. Never redirect `show` onto its input: the shell can truncate it before the CLI reads it. Write exports to a different destination.
+Exports from ordinary run/observation JSON report dropped sample counts on stderr. Complete timeline CSV includes those earlier samples.
+
+Write exports to a different destination: redirecting `show` onto its input can truncate it before reading. Shell redirection controls permissions and overwrites, without `--output`'s private, no-overwrite creation.
 
 #### CSV example
 
@@ -595,13 +675,21 @@ run-chart compare baseline.json candidate.json --check \
   --max-rss-increase-bytes 16777216 --min-coverage 0.9
 ```
 
-`compare` requires two run/observation artifacts or complete timelines. It validates both before output and never reruns commands. `--format` accepts `text` (default), `json`, or `markdown`; chart presentation options do not apply. Series manifests are not comparable.
+`compare` validates two run/observation artifacts or complete timelines before output, without rerunning commands. Series manifests are not supported.
 
-The table compares duration, observed CPU time, average and maximum CPU, average and maximum summed RSS, and maximum process count. `delta` is candidate minus baseline. `changePercent` is relative to baseline and is `null` when the baseline is zero or a value is unavailable. JSON preserves full-precision values in original units; text and Markdown round only their presentation. Markdown escapes public labels.
+`--format` accepts `text` (default), `json`, or `markdown`. Chart presentation options do not apply.
 
-Each side includes outcome, metric quality, coverage, and history. Differences in platform, architecture, backend, tool/Node version, sampling interval, and termination can make a check inconclusive. Different history limits and tail eviction alone do not invalidate whole-run summaries. Compatibility metadata cannot establish that the machines, inputs, load, or workload semantics were equivalent; callers must control those conditions.
+The table compares duration, observed CPU time, average and maximum CPU, average and maximum summed RSS, and maximum process count. Each side includes outcome, metric quality, coverage, and history.
 
-Without `--check`, any valid comparison returns `0`, including stored command failures or resource increases. Checks are opt-in and require at least one explicit threshold. Supplying a threshold or `--min-coverage` without `--check` is an argument error.
+`delta` is candidate minus baseline. `changePercent` is relative to baseline, or `null` for a zero baseline or unavailable value.
+
+JSON keeps full precision and original units; text and Markdown round displayed values. Markdown escapes public labels.
+
+Platform, architecture, backend, tool/Node version, sampling interval, and termination differences can make checks inconclusive. Different history limits and tail eviction alone do not invalidate whole-run summaries.
+
+Control the machines, inputs, load, and workload semantics yourself. Compatibility metadata cannot establish their equivalence.
+
+Without `--check`, valid comparisons return `0`, even for stored command failures or resource increases. Checks require at least one explicit threshold; thresholds or `--min-coverage` without `--check` are argument errors.
 
 | Metric                      | Absolute increase option     | Percentage increase option        | API threshold key     |
 | --------------------------- | ---------------------------- | --------------------------------- | --------------------- |
@@ -609,11 +697,19 @@ Without `--check`, any valid comparison returns `0`, including stored command fa
 | Observed CPU time           | `--max-cpu-increase-ms`      | `--max-cpu-increase-percent`      | `observedCpuMs`       |
 | Maximum observed summed RSS | `--max-rss-increase-bytes`   | `--max-rss-increase-percent`      | `maxObservedRssBytes` |
 
-Thresholds are nonnegative finite decimal values no greater than `Number.MAX_SAFE_INTEGER`; absolute RSS bytes must be a safe integer. CLI exponent notation and negative values are rejected. `--min-coverage` is a ratio from `0` to `1`, default `0.9`; `5` in a percentage threshold means five percent.
+Thresholds must be finite, nonnegative decimals at most `Number.MAX_SAFE_INTEGER`; absolute RSS bytes must be a safe integer. The CLI rejects exponent notation and negative values.
 
-A regression must be strictly greater than the threshold: equality passes. When both absolute and percentage limits exist for one metric, the increase must exceed both. With a zero baseline, a percentage-only threshold is inconclusive; an accompanying absolute limit is evaluated alone.
+`--min-coverage` accepts a ratio from `0` to `1` (default `0.9`). A percentage threshold of `5` means five percent.
 
-Checks require uninterrupted successful runs, compatible metadata, an available requested metric, complete metric quality, and sufficient coverage. CPU uses CPU interval coverage; peak RSS uses RSS interval coverage from `rssAverage`. Missing historical RSS coverage is not reconstructed. Duration needs a successful complete command outcome and does not depend on CPU/RSS availability. Unrequested metrics, including partial ones, do not invalidate an otherwise eligible requested metric.
+A regression must exceed the threshold; equality passes. When a metric has both absolute and percentage limits, the increase must exceed both.
+
+With a zero baseline, a percentage-only threshold is inconclusive. If an absolute limit is also set, only that limit applies.
+
+Checks require uninterrupted successful runs, compatible metadata, available requested metrics, complete metric quality, and sufficient coverage. Unrequested metrics, including partial ones, do not invalidate eligible requested metrics.
+
+CPU uses CPU interval coverage; peak RSS uses RSS interval coverage from `rssAverage`. Missing historical RSS coverage is not reconstructed.
+
+Duration requires a successful, complete command outcome. CPU/RSS availability does not affect it.
 
 | Comparison outcome                                           | Status |
 | ------------------------------------------------------------ | ------ |
@@ -623,11 +719,13 @@ Checks require uninterrupted successful runs, compatible metadata, an available 
 | Operational/invalid-artifact error                           | `1`    |
 | Invalid options or unsupported artifact operation            | `2`    |
 
-Inconclusive takes precedence over regression in the combined status; per-metric outcomes explain both. CPU/RSS checks for observations require completed equal requested windows; observation duration checks and mixed run/observation checks are inconclusive. Checks evaluate explicit budgets, not statistical significance.
+Inconclusive takes precedence over regression in the combined status; per-metric outcomes explain both. Checks evaluate explicit budgets, not statistical significance.
+
+CPU/RSS checks for observations require completed, equal requested windows. Observation duration checks and mixed run/observation checks are inconclusive.
 
 #### Self-contained comparison
 
-These workloads retain different amounts of memory for 800 ms. Run them in the same shell to create and compare two results.
+Run these workloads in the same shell to compare two results. Each retains a different amount of memory for 800 ms.
 
 ```sh
 comparison_dir=$(mktemp -d)
@@ -643,7 +741,7 @@ run-chart compare "$comparison_dir/16.json" "$comparison_dir/64.json"
 printf 'Comparison artifacts: %s\n' "$comparison_dir"
 ```
 
-The comparison report below was captured on macOS arm64 with Node 22.17.0.
+This report was captured on macOS arm64 with Node 22.17.0.
 
 ```text
 run-chart comparison
@@ -679,7 +777,7 @@ Descriptive comparison only; no statistical significance is implied.
 
 The candidate's maximum summed RSS rose by 48.672 MiB, or 91.6%. Deltas use unrounded values, so displayed columns may not subtract exactly.
 
-Node and shared pages contribute to RSS beyond the requested allocation. These single runs demonstrate comparison output, not repeatable timing or CPU differences.
+Node and shared pages add to RSS beyond the requested allocation. These single runs demonstrate output, not repeatable timing or CPU differences.
 
 ### Check prerequisites
 
@@ -687,15 +785,15 @@ Node and shared pages contribute to RSS beyond the requested allocation. These s
 run-chart doctor
 ```
 
-`doctor` checks Node.js 22.18.0+, platform support, and backend preflight. Linux needs accessible `/proc` and `/usr/bin/getconf`; macOS uses `/bin/ps`.
+`doctor` checks Node.js 22.18.0+, platform support, and backend readiness. Linux needs accessible `/proc` and `/usr/bin/getconf`; macOS uses `/bin/ps`.
 
-Windows collection is unsupported. Successful reports list runtime, architecture, backend, and capabilities; status is `0` on success, `1` on failure.
+Windows collection is unsupported. Successful reports list runtime, architecture, backend, and capabilities; status is `0` on success and `1` on failure.
 
-It runs no workload and collects no full process table. Passing preflight does not guarantee that every process will be readable later.
+It runs no workload and collects no full process table. Passing preflight does not guarantee access to every process later.
 
 #### Example prerequisite report
 
-Before history support raised the Node minimum to 22.18.0, the macOS arm64 host used for these examples returned:
+This macOS arm64 report predates history support, which raised the Node minimum to 22.18.0:
 
 ```text
 run-chart 0.1.0 · doctor
@@ -711,13 +809,15 @@ On Linux, a successful report names the `linux-proc` backend. Run `doctor` in th
 
 ### Streams, interruption, and exit status
 
-By default, `run` and `repeat` inherit child stdin, stdout, and stderr without buffering. `run` can redirect each output stream with an explicit child-log option. Reports and diagnostics use stderr, leaving stdout pipelines with workload output.
+By default, `run` and `repeat` inherit child stdin, stdout, and stderr without buffering. Use `run` child-log options to redirect either output stream.
 
-Child stderr shares the report stream unless redirected separately. `--quiet-child` preserves stdin and silences output streams without an explicit log destination.
+Reports and diagnostics use stderr, leaving stdout for workload output. Child stderr shares the report stream unless redirected.
 
-Successful `show`, `compare`, `doctor`, help, and version output uses stdout; failures use stderr. Report color follows its own stream; `--no-color`, a defined `NO_COLOR`, and `TERM=dumb` disable it.
+`--quiet-child` preserves stdin. It silences output streams without an explicit log destination.
 
-Redirected reports omit ANSI colors by default. Final reports do not clear the screen or move the cursor; terminal `--live` replaces and clears only its current status line.
+Successful `show`, `compare`, `doctor`, help, and version output uses stdout; failures use stderr. Report color follows its stream; `--no-color`, a defined `NO_COLOR`, and `TERM=dumb` disable it.
+
+Redirected reports omit ANSI colors by default. Final reports neither clear the screen nor move the cursor; terminal `--live` replaces and clears only its current status line.
 
 | Outcome                                                          | CLI status                                     |
 | ---------------------------------------------------------------- | ---------------------------------------------- |
@@ -736,7 +836,7 @@ Redirected reports omit ANSI colors by default. Final reports do not clear the s
 | Attach reaches its window or observes target exit                | `0`; no target exit status is inferred         |
 | Attach cannot identify the target or sees its identity change    | `1`                                            |
 
-File-write or report failures change success to `1`, preserving existing nonzero child, interrupt, or timeout statuses. Missing measurements add warnings without changing status.
+File-write or report failures change success to `1` but preserve nonzero child, interrupt, or timeout statuses. Missing measurements add warnings without changing status.
 
 A workload can itself return `124`, `126`, or `127`. Check termination metadata and diagnostics when the cause matters.
 
@@ -744,19 +844,19 @@ Timeout starts at spawn and excludes preflight, reporting, and file writing. Tot
 
 At the deadline, the monitor requests SIGTERM for the controlled process group. It escalates to SIGKILL after a two-second grace period when group ownership permits.
 
-An earlier external SIGINT/SIGTERM keeps its status; an earlier timeout keeps `124`. Another interruption can accelerate cleanup without changing the first shutdown reason.
+An earlier external SIGINT/SIGTERM keeps its status; an earlier timeout keeps `124`. Later interruptions can speed cleanup without changing the first shutdown reason.
 
-Sampling stops at leader exit; controlled interrupt cleanup can continue for surviving group members. Natural leader exit does not automatically clean up remaining children.
+Sampling stops when the leader exits; controlled interrupt cleanup may continue for surviving group members. Natural leader exit does not clean up remaining children.
 
 Requested shutdown and actual leader exit are stored separately.
 
-Requested JSON is saved before the final report. After measurement and controlled cleanup, normal SIGINT/SIGTERM handling resumes; interrupting a blocked output pipe may truncate the report.
+Requested JSON is saved before the final report. Normal SIGINT/SIGTERM handling resumes after measurement and cleanup; interrupting a blocked output pipe may truncate the report.
 
-Inherited descriptors support piped stdin, but provide neither a PTY nor full interactive job control.
+Inherited descriptors support piped stdin, but not a PTY or full interactive job control.
 
 ## Recipes
 
-Replace example commands and files with your project's equivalents. Every `--output` destination must be new.
+Use your project's commands and files in these recipes. Every `--output` destination must be new.
 
 ### Measure a build in another directory
 
@@ -765,7 +865,7 @@ mkdir -p results
 run-chart --cwd ./project --label 'project build' --output results/build.json -- npm run build
 ```
 
-The workload runs in `./project`; `results/build.json` is relative to the directory where you invoked `run-chart`.
+The workload runs in `./project`. The output path `results/build.json` is relative to the directory where you invoked `run-chart`.
 
 ### Keep machine-readable child stdout clean
 
@@ -773,7 +873,7 @@ The workload runs in `./project`; `results/build.json` is relative to the direct
 run-chart --output transform-run.json -- node transform.mjs < input.json > output.json
 ```
 
-The child reads `input.json` unchanged and writes stdout to `output.json`; the report stays on stderr. Append `2> transform-report.log` to save stderr, including child diagnostics.
+The child reads `input.json` unchanged and sends stdout to `output.json`; the report stays on stderr. Append `2> transform-report.log` to save stderr, including child diagnostics.
 
 ### Separate child logs from the report
 
@@ -782,7 +882,7 @@ run-chart --output build-run.json --child-stdout build.stdout.log \
   --child-stderr build.stderr.log -- npm run build 2> build.report.txt
 ```
 
-The CLI creates private child logs before spawn and passes them directly to the workload. The shell redirects only the final report stream to `build.report.txt`; that report file follows shell permissions and overwrite behavior.
+The CLI creates private child logs before spawn and passes them to the workload. The shell redirects only the final report stream to `build.report.txt`, using shell permissions and overwrite behavior.
 
 ### Measure an entire shell pipeline
 
@@ -811,7 +911,7 @@ run_status=$?
 printf 'run-chart status: %s\n' "$run_status"
 ```
 
-Capture `$?` immediately; end wrapper scripts with `exit "$run_status"` to propagate status. Nonzero child exits and controlled timeouts can still produce artifacts; failures before a usable result cannot.
+Capture `$?` immediately; end wrapper scripts with `exit "$run_status"` to preserve status. Nonzero child exits and controlled timeouts can produce artifacts; failures before a usable result cannot.
 
 Missing measurements do not mean zero.
 
@@ -825,36 +925,40 @@ run-chart compare baseline.json candidate.json
 run-chart show candidate.json --format csv > candidate-samples.csv
 ```
 
-Keep workload, input, machine, and sampling settings comparable; inspect coverage, quality, termination, and dropped-history warnings alongside differences. Comparisons do not repeat trials, control warmup, or select a statistical winner.
+Keep workloads, inputs, machines, and sampling settings comparable; check coverage, quality, termination, and dropped-history warnings. Comparisons do not repeat trials, control warmup, or select a statistical winner.
 
 ## Troubleshooting
 
-| Symptom or diagnostic                                             | Meaning and next step                                                                                                                                                                                    |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ERR_RUN_CHART_INVALID_ARGUMENT`                                  | Check `run-chart <command> --help`, integer ranges, and the workload's `--` boundary. Do not combine `--summary` with `--compact`, or presentation options with JSON/CSV.                                |
-| `ERR_RUN_CHART_NOT_FOUND` / status `127`                          | Check the executable and `--cwd`; either missing path produces this error.                                                                                                                               |
-| `ERR_RUN_CHART_NOT_EXECUTABLE` / status `126`                     | Check executable permissions and confirm the path names a program.                                                                                                                                       |
-| `ERR_RUN_CHART_UNSUPPORTED_PLATFORM` or `ERR_RUN_CHART_PREFLIGHT` | Run `doctor`; collection needs Linux/macOS prerequisites and Node.js 22.18.0+. Saved-result rendering needs no sampling backend.                                                                         |
-| `ERR_RUN_CHART_FILE_EXISTS`                                       | Choose new result, timeline, partial, log, or series paths; existing files and symlinks are preserved.                                                                                                   |
-| `ERR_RUN_CHART_IO` while writing                                  | Check parent permissions, disk space, and hard-link support. Known destination failures stop before spawn; late failures preserve a prior nonzero workload status. A failed timeline retains `.partial`. |
-| `ERR_RUN_CHART_IO` while reading                                  | Check the input path and permissions. `show` and `compare` require regular files, not directories, FIFOs, or stdin.                                                                                      |
-| `ERR_RUN_CHART_INVALID_RESULT` or `ERR_RUN_CHART_SCHEMA_VERSION`  | Use compatible UTF-8 JSON; validation rejects impossible values and summaries. Keep missing values unknown, and redirect exports to a new path.                                                          |
-| `ERR_RUN_CHART_FILE_TOO_LARGE`                                    | Ordinary JSON exceeds 64 MiB or a timeline record exceeds its bound. Lower JSON retention or use a complete timeline. Editing summaries or removing rows can invalidate evidence.                        |
-| CPU or RSS is `unavailable`                                       | Brief runs or inaccessible readings can leave metrics unavailable; CPU needs comparable consecutive observations. A shorter allowed interval may help, but cannot guarantee capture of brief work.       |
-| `PARTIAL_TREE`, `TARGET_NOT_VISIBLE`, or `SNAPSHOT_FAILED`        | Some observations were missing or failed; check permissions, process visibility, and coverage. `doctor` checks prerequisites, not complete workload visibility.                                          |
-| `CHILDREN_MAY_REMAIN`                                             | The leader exited naturally after descendants were observed; sampling stopped. Use your workload's process-management mechanism to stop descendants if needed.                                           |
-| `GROUP_UNVERIFIED`, `GROUP_IDENTITY_CHANGED`, or `SIGNAL_FAILED`  | Ownership or signaling is unconfirmed; processes may remain. Inspect your workload's processes; timeouts cannot guarantee that escaped or unverifiable descendants were killed.                          |
-| CSV has fewer rows than expected                                  | Ordinary JSON exports only retained samples. Check history counters; use `--timeline` during the next run and export that complete file for every sample.                                                |
-| A report is compact without `--compact`                           | Effective width is below 48 columns. Increase `--width` for full charts, or use `--summary` to omit them.                                                                                                |
-| No colors appear                                                  | Check redirection, `NO_COLOR`, `TERM=dumb`, and `--no-color`. Color follows the stream receiving the report.                                                                                             |
-| The workload needs interactive terminal control                   | The monitor inherits stdin/stdout/stderr but provides no PTY or full job-control shell.                                                                                                                  |
-| The CLI waits after the workload finishes                         | Cleanup or output backpressure may be pending; requested JSON precedes the report. After cleanup, SIGINT/SIGTERM can interrupt blocked reporting.                                                        |
+| Symptom or diagnostic                                             | Meaning and next step                                                                                                                                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ERR_RUN_CHART_INVALID_ARGUMENT`                                  | Check `run-chart <command> --help`, integer ranges, and the workload's `--` boundary. Do not combine `--summary` with `--compact`, or presentation options with JSON/CSV.                      |
+| `ERR_RUN_CHART_NOT_FOUND` / status `127`                          | Check the executable and `--cwd`; either path may be missing.                                                                                                                                  |
+| `ERR_RUN_CHART_NOT_EXECUTABLE` / status `126`                     | Check executable permissions and confirm the path names a program.                                                                                                                             |
+| `ERR_RUN_CHART_UNSUPPORTED_PLATFORM` or `ERR_RUN_CHART_PREFLIGHT` | Run `doctor`; collection needs Linux/macOS prerequisites and Node.js 22.18.0+. Saved-result rendering needs no sampling backend.                                                               |
+| `ERR_RUN_CHART_FILE_EXISTS`                                       | Choose new result, timeline, partial, log, or series paths. Existing files and symlinks are preserved.                                                                                         |
+| `ERR_RUN_CHART_IO` while writing                                  | Check parent permissions, disk space, and hard-link support; known destination failures stop before spawn. Late failures preserve nonzero workload status; failed timelines retain `.partial`. |
+| `ERR_RUN_CHART_IO` while reading                                  | Check the input path and permissions. `show` and `compare` require regular files, not directories, FIFOs, or stdin.                                                                            |
+| `ERR_RUN_CHART_INVALID_RESULT` or `ERR_RUN_CHART_SCHEMA_VERSION`  | Use compatible UTF-8 JSON; validation rejects impossible values and summaries. Keep missing values unknown and export to a new path.                                                           |
+| `ERR_RUN_CHART_FILE_TOO_LARGE`                                    | Ordinary JSON exceeds 64 MiB or a timeline record exceeds its bound; lower JSON retention or use a complete timeline. Editing summaries or removing rows can invalidate evidence.              |
+| CPU or RSS is `unavailable`                                       | Brief runs or inaccessible readings can leave metrics unavailable; CPU needs comparable consecutive observations. A shorter allowed interval may help, but cannot guarantee capture.           |
+| `PARTIAL_TREE`, `TARGET_NOT_VISIBLE`, or `SNAPSHOT_FAILED`        | Observations were missing or failed; check permissions, process visibility, and coverage. `doctor` checks prerequisites, not complete workload visibility.                                     |
+| `CHILDREN_MAY_REMAIN`                                             | The leader exited naturally after descendants were observed; sampling stopped. Use your workload's process-management mechanism to stop remaining descendants.                                 |
+| `GROUP_UNVERIFIED`, `GROUP_IDENTITY_CHANGED`, or `SIGNAL_FAILED`  | Ownership or signaling is unconfirmed; inspect your workload's processes. Timeouts cannot guarantee that escaped or unverifiable descendants were killed.                                      |
+| CSV has fewer rows than expected                                  | Ordinary JSON exports only retained samples; check history counters. To export every sample, record the next run with `--timeline` and export the complete file.                               |
+| A report is compact without `--compact`                           | Effective width is below 48 columns. Increase `--width` for full charts, or use `--summary` to omit them.                                                                                      |
+| No colors appear                                                  | Check redirection, `NO_COLOR`, `TERM=dumb`, and `--no-color`. Color follows the report stream.                                                                                                 |
+| The workload needs interactive terminal control                   | The monitor inherits stdin/stdout/stderr but provides no PTY or full job-control shell.                                                                                                        |
+| The CLI waits after the workload finishes                         | Cleanup or output backpressure may be pending; requested JSON precedes the report. After cleanup, SIGINT/SIGTERM can interrupt blocked reporting.                                              |
 
-A comparison status `4` means requested evidence is inconclusive, not a confirmed regression. Read the per-metric reason, check successful outcomes and environment compatibility, and inspect coverage. Lowering minimum coverage does not make missing or partial-quality metrics complete.
+A comparison status `4` means requested evidence is inconclusive. Read the per-metric reason and check successful outcomes, environment compatibility, and coverage.
 
-If timeline recording reports overflow, use the retained `.partial` for diagnosis and choose a faster destination for the next run; the current workload continues. If `--live` shows no progress, check whether stderr is a terminal and `TERM` is not `dumb`. An attach failure or interruption never grants the monitor permission to kill the target.
+Lowering minimum coverage does not make missing or partial-quality metrics complete. Inconclusive evidence does not confirm a regression.
 
-Backend diagnostics distinguish access denial, unavailable helpers, timeouts, and malformed responses. Run `doctor` in the same permission/sandbox environment as the workload; a host-level prerequisite check cannot establish access inside another sandbox.
+For timeline overflow, inspect the retained `.partial` and choose a faster destination for the next run. The current workload continues.
+
+If `--live` shows no progress, check that stderr is a terminal and `TERM` is not `dumb`. An attach failure or interruption never permits the monitor to kill the target.
+
+Backend diagnostics distinguish access denial, unavailable helpers, timeouts, and malformed responses. Run `doctor` with the workload's permissions and sandbox; host-level checks cannot establish access inside another sandbox.
 
 Tool errors use `run-chart: ERR_RUN_CHART_...: message` on stderr. Measurement warnings are separate and may include occurrence counts.
 
@@ -862,7 +966,7 @@ Check exit status too: a closed diagnostic stream can hide error messages.
 
 ## JavaScript and TypeScript API
 
-Use ESM or CommonJS with matching TypeScript declarations. Import the package root. Backends, dependency-injection seams, ordinary JSON file helpers, and raw sample CSV serializers are internal; the APIs below are public.
+Import the package root with ESM or CommonJS; both include matching TypeScript declarations. The APIs below are public; backends, dependency-injection seams, JSON file helpers, and raw sample CSV serializers are internal.
 
 | Function                                                                       | Contract                                                                                                        |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -889,13 +993,17 @@ Use ESM or CommonJS with matching TypeScript declarations. Import the package ro
 | `renderHistoryEntries(entries)` / `exportHistoryCsv(entries, columns?)`        | Render terminal text synchronously or return projected lossless CSV asynchronously.                             |
 | `renderTimelineReport(path, options?)`                                         | Return full-history report text after validation.                                                               |
 
-Collection requires Linux or macOS. Parsing, serialization, comparison, and rendering need no OS sampling backend. String serializers return two-space JSON with a trailing newline; renderers print nothing. Timeline, repeated-run, and history storage APIs intentionally perform file I/O.
+Collection requires Linux or macOS. Parsing, serialization, comparison, and rendering need no OS sampling backend.
 
-Importing starts no processes, timers, signal listeners, or system reads. Public functions leave supplied commands, options, and results unchanged. Public object types are readonly TypeScript contracts; ordinary result objects are not frozen at runtime. Live delivery uses detached sample copies and a frozen outer envelope; consumer mutation cannot alter collection state.
+String serializers return two-space JSON with a trailing newline; renderers print nothing. Timeline, repeated-run, and history storage APIs perform file I/O.
+
+Importing starts no processes, timers, signal listeners, or system reads. Public functions leave supplied commands, options, and results unchanged.
+
+Public object types are readonly TypeScript contracts; ordinary result objects are not frozen at runtime. Live samples use detached copies and a frozen outer envelope, so consumer mutation cannot alter collection state.
 
 ### TypeScript: collect and inspect a run
 
-Run this Node workload without a separate workload file:
+Run a Node workload directly:
 
 ```ts
 import { runCommand, renderReport, type CommandSpec, type RunOptions } from '@gtktsc/run-chart';
@@ -933,9 +1041,9 @@ console.log({
 });
 ```
 
-Nonzero exits, signal termination, and post-start timeouts or aborts return results rather than rejecting. Inspect `result.termination` separately from measurement quality.
+Nonzero exits, signal termination, and post-start timeouts or aborts return results. Inspect `result.termination` separately from measurement quality.
 
-Successful commands can have unavailable measurements; failed commands can produce useful measurements. The library never renders automatically, installs global signal handlers, assigns your exit code, or calls `process.exit()`.
+Successful commands can lack measurements; failed commands can yield useful measurements. The library never renders automatically, installs global signal handlers, sets your exit code, or calls `process.exit()`.
 
 ### CommonJS
 
@@ -987,13 +1095,13 @@ main().catch((error) => {
 
 A timeout requests SIGTERM for the controlled group. After a two-second grace period, the monitor attempts verified SIGKILL escalation.
 
-The result records `termination.timedOut: true`, regardless of the leader's actual exit. Shutdown and cleanup can extend the promise beyond `timeoutMs`.
+The result records `termination.timedOut: true` regardless of the leader's exit. Shutdown and cleanup can extend the promise beyond `timeoutMs`.
 
 Pass an `AbortController` signal through `options.signal`. `controller.abort('SIGINT')` requests SIGINT; `controller.abort()` and all other reasons request SIGTERM.
 
-An abort before spawning, including during preflight, rejects with `ERROR_CODES.ABORTED` without starting the workload. After spawning, cancellation returns observations after controlled cleanup.
+An abort before spawning, including during preflight, rejects with `ERROR_CODES.ABORTED` without starting the workload. After spawning, cancellation returns a result after controlled cleanup.
 
-The first timeout or abort reason wins. The library removes its AbortSignal listener when the run ends; callers handle application-level signal forwarding.
+The first timeout or abort reason wins. The library removes its AbortSignal listener when the run ends; callers forward application signals.
 
 ### Report options
 
@@ -1004,9 +1112,9 @@ The first timeout or abort reason wins. The library removes its AbortSignal list
 | `compact`             | `false` | Shows CPU/RSS sparklines with the same statistics, quality, and warnings.                              |
 | `summary`             | `false` | Shows statistics, coverage, quality, termination, and warnings without charts.                         |
 
-Do not combine `summary: true` with `compact: true`. Choose presentation settings explicitly; API defaults do not detect terminals, `NO_COLOR`, or `TERM`.
+Do not combine `summary: true` with `compact: true`. Set presentation options explicitly; API defaults do not detect terminals, `NO_COLOR`, or `TERM`.
 
-Reports are deterministic for identical results and options. The chart dependency reads cached `process.stdout.columns`, but explicit dimensions keep it from affecting output; regression tests verify this.
+Identical results and options produce identical reports, as regression tests verify. Explicit dimensions override the chart dependency's cached `process.stdout.columns`.
 
 `renderReport` validates presentation options, not the `RunResult` schema. Validate external JSON with `parseResult` before rendering.
 
@@ -1014,7 +1122,7 @@ Displayed labels and diagnostics have terminal controls removed.
 
 ### ESM: replay and normalize saved JSON
 
-Load an existing result and write a normalized copy from a `.mjs` file:
+Load a saved result and write a normalized copy from a `.mjs` file:
 
 ```js
 import { readFile, writeFile } from 'node:fs/promises';
@@ -1029,9 +1137,9 @@ await writeFile('normalized.json', serializeResult(result), {
 });
 ```
 
-String APIs perform no file I/O; callers control read limits, permissions, and filesystem errors. Native `writeFile` errors are not converted to `RunChartError`.
+String APIs perform no file I/O; callers manage read limits, permissions, and filesystem errors. Native `writeFile` errors are not wrapped in `RunChartError`.
 
-Here, `wx` refuses existing destinations and `0600` requests owner-only POSIX permissions. This Node example does not use the CLI's atomic publication helper.
+`wx` refuses existing destinations; `0600` requests owner-only POSIX permissions. This example does not use the CLI's atomic publication helper.
 
 Both string APIs enforce a 64 MiB UTF-8 limit. `parseResult` rejects malformed JSON, unsupported versions, invalid fields, inconsistent history, and impossible summaries.
 
@@ -1039,7 +1147,7 @@ Both string APIs enforce a 64 MiB UTF-8 limit. `parseResult` rejects malformed J
 
 ### Forward application signals and await cleanup
 
-Save this as `cancel-run.mjs`, run it with Node, and press Ctrl+C after `workload ready`. The wrapper forwards SIGINT/SIGTERM, awaits controlled cleanup, and removes its listeners in `finally`.
+Save this as `cancel-run.mjs`, run it with Node, and press Ctrl+C after `workload ready`. The wrapper forwards SIGINT/SIGTERM, awaits cleanup, and removes its listeners in `finally`.
 
 ```js
 import { runCommand } from '@gtktsc/run-chart';
@@ -1071,11 +1179,11 @@ try {
 }
 ```
 
-Without interruption, the workload finishes after about 1.5 seconds. This wrapper returns `130` for forwarded SIGINT, `143` for SIGTERM, and `1` for other signal terminations.
+The workload normally finishes after about 1.5 seconds. The wrapper returns `130` for forwarded SIGINT, `143` for SIGTERM, and `1` for other signal terminations.
 
-Only `abort('SIGINT')` requests SIGINT; other abort reasons request SIGTERM. An `AbortController` fires once, so repeated signals through this adapter do not accelerate cleanup.
+Only `abort('SIGINT')` requests SIGINT; other abort reasons request SIGTERM. An `AbortController` fires once, so repeated signals through this adapter do not speed cleanup.
 
-Pre-start cancellation rejects; post-start cancellation returns a result after cleanup. Use `process.exitCode` so the wrapper can finish; `process.exit()` would stop it immediately.
+Pre-start cancellation rejects; post-start cancellation returns a result after cleanup. Use `process.exitCode` to allow cleanup; `process.exit()` stops the wrapper immediately.
 
 ### Write application metrics as JSON
 
@@ -1125,9 +1233,9 @@ process.stdout.write(JSON.stringify(metrics, null, 2) + '\n');
 process.exitCode = result.termination.exitCode ?? 1;
 ```
 
-Save this as `metrics.mjs`; run `node metrics.mjs > metrics.json` to collect machine-readable output. The quiet workload leaves stdout available for the JSON record.
+Save this as `metrics.mjs` and run `node metrics.mjs > metrics.json`. The quiet workload leaves stdout available for JSON.
 
-`maxSamples: 2` limits retained samples; whole-run statistics still include earlier observations. Optional fields from older results become `null` in this projection, preserving recorded zeros.
+`maxSamples: 2` limits retained samples; whole-run statistics include earlier observations. Missing optional fields become `null` in this projection; recorded zeros remain zero.
 
 `observedCpuMs` uses covered interval duration; total run duration would fill unobserved gaps.
 
@@ -1167,7 +1275,7 @@ const result = await runCommand(
 process.exitCode = result.termination.exitCode ?? 1;
 ```
 
-The child prints `nodeEnv: "test"`, `stage: "preview"`, and `npmTokenPresent: false`; `hasPath` reflects the inherited `PATH`. Removing one credential does not clear the environment; explicitly remove other variables the workload must not receive.
+The child prints `nodeEnv: "test"`, `stage: "preview"`, and `npmTokenPresent: false`; `hasPath` reflects the inherited `PATH`. Removing one credential leaves other variables intact; remove any others the workload must not receive.
 
 ### Receive live observations
 
@@ -1189,11 +1297,15 @@ const [result] = await Promise.all([observation.result, consume]);
 process.stdout.write(renderReport(result, { summary: true }));
 ```
 
-There is one optional subscriber, one pending iterator read, and one latest-value slot. `sequence` begins at `1`; `skippedSinceLast` counts observations replaced before this consumer received them. Slow or absent consumers do not create an unbounded queue or change the complete summary. Delivery is never awaited by the collector.
+The stream allows one optional subscriber, one pending read, and one latest-value slot. `sequence` starts at `1`; `skippedSinceLast` counts observations replaced before delivery.
 
-Ending the loop or calling the iterator's `return()` detaches it without stopping the command. Use `options.signal` to cancel the owned command; always await `observation.result` for cleanup and errors. A failed run preparation rejects that promise and closes the sample stream. Multiple subscriptions or concurrent pending reads are rejected.
+Slow or absent consumers cannot grow an unbounded queue or alter whole-run summaries. The collector never awaits delivery.
 
-The bounded channel cannot prevent synchronous consumer code from blocking Node's shared event loop. Keep callbacks short or move expensive work to a worker. This is a latest-status interface, not a lossless event stream; skipped samples cannot be reconstructed from it.
+Ending the loop or calling the iterator's `return()` detaches it without stopping the command. Cancel the command with `options.signal`; always await `observation.result` for cleanup and errors.
+
+Failed run preparation rejects that promise and closes the sample stream. Multiple subscriptions or concurrent pending reads are rejected.
+
+Keep callbacks short or move expensive work to a worker; synchronous code can block Node's shared event loop. This stream provides the latest status; skipped samples cannot be recovered from it.
 
 ### Observe an existing PID from the API
 
@@ -1209,9 +1321,15 @@ const result = await observation.result;
 process.stdout.write(serializeObservationResult(result));
 ```
 
-Save this as `observe-pid.mjs` and run `node observe-pid.mjs PID` with the actual target PID. `ObservationTarget` requires `pid` and `durationMs`. `ObservationOptions` contains `intervalMs`, `maxSamples`, `topProcesses`, `label`, and `signal`; it contains no command, child streams, timeout, or target-signaling controls.
+Save this as `observe-pid.mjs` and run `node observe-pid.mjs PID` with the target PID. `ObservationTarget` requires `pid` and `durationMs`.
 
-`observeProcess` returns the same latest-only delivery shape as `observeCommand`, but its final result is an `ObservationResult`. Ignoring its sample iterator is supported. The monitor cannot attach to its own PID. Post-start abort resolves with `observation.reason: 'requested-stop'`; pre-start abort rejects with `ERROR_CODES.ABORTED`. Both cases leave the target untouched. Process disappearance records no target exit code.
+`ObservationOptions` accepts `intervalMs`, `maxSamples`, `topProcesses`, `label`, and `signal`. It has no command, child streams, timeout, or target-signaling controls.
+
+`observeProcess` provides the same latest-only stream as `observeCommand`; its final result is an `ObservationResult`. You may ignore its sample iterator.
+
+The monitor cannot attach to its own PID. Process disappearance records no target exit code.
+
+Post-start abort resolves with `observation.reason: 'requested-stop'`; pre-start abort rejects with `ERROR_CODES.ABORTED`. Neither abort affects the target.
 
 ### Evaluate a regression budget from the API
 
@@ -1236,9 +1354,11 @@ process.stdout.write(renderComparisonResult(comparison, 'markdown'));
 process.exitCode = comparison.check.exitCode;
 ```
 
-`ComparisonOptions.thresholds` accepts only `durationMs`, `observedCpuMs`, and `maxObservedRssBytes`; each budget has `absolute`, `percent`, or both. Units and evaluation match the [CLI comparison contract](#compare-saved-runs). Inspect `comparison.check.metrics` for per-metric outcomes and reasons; `comparison.metrics` retains unrounded descriptive values even when a check is inconclusive.
+`ComparisonOptions.thresholds` accepts only `durationMs`, `observedCpuMs`, and `maxObservedRssBytes`; each budget has `absolute`, `percent`, or both. Units and evaluation match the [CLI comparison contract](#compare-saved-runs).
 
-`ComparisonResult` has `kind: 'comparison'`, versioned metadata, two public contexts without retained sample arrays, numeric metrics, compatibility mismatches, and a check result. It is a comparison artifact, not a `RunResult`; do not pass comparison JSON to `parseResult` or `show`.
+Inspect `comparison.check.metrics` for each metric's outcome and reason. `comparison.metrics` retains unrounded values even when a check is inconclusive.
+
+`ComparisonResult` has `kind: 'comparison'`, versioned metadata, two public contexts without sample arrays, numeric metrics, compatibility mismatches, and a check result. Comparison JSON is not a `RunResult`; do not pass it to `parseResult` or `show`.
 
 ### Replay a complete timeline from the API
 
@@ -1257,11 +1377,21 @@ await pipeline(
 );
 ```
 
-Create `run.ndjson` with `run --timeline` first. `iterateTimelineSamples(path)` yields validated `Sample` objects when CSV is not needed. Readers validate the whole timeline before the first yielded item and replay through the same open file; detected changes to the source are errors. Callers must still handle I/O failures during replay. The example's export is private and exclusive but is not atomically published; a failed destination write can leave an incomplete export.
+Create `run.ndjson` with `run --timeline` first. Use `iterateTimelineSamples(path)` for validated `Sample` objects instead of CSV.
 
-`prepareTimeline(path, { maxQueuedBytes? })` is the writer boundary for a complete sample producer. The queue accepts `1`–`67108864` bytes, default `1048576`. Call synchronous `writer.add(sample, sequence)` for every sample in order starting at `1`, inspect `writer.error` during recording, and await `writer.finish(result)` with the matching original final `RunResult`. `finish` validates all evidence and publishes the final path. Await `writer.abort()` when no final result is available; incomplete evidence remains at `writer.partialPath` after samples were accepted.
+Readers validate the whole timeline before yielding and replay through the same open file. Handle replay I/O failures, including errors from detected source changes.
 
-The public latest-only `observeCommand().samples` iterator is not a lossless producer for this writer. Use CLI `--timeline` to record every collector sample; connecting a skipping live consumer to the writer can fail sequence or final-history validation. Writer errors never authorize pretending that missing samples were recorded.
+This export is private and exclusive but not atomic. A failed destination write can leave it incomplete.
+
+`prepareTimeline(path, { maxQueuedBytes? })` creates a writer for a complete sample producer. Its queue accepts `1`–`67108864` bytes; the default is `1048576`.
+
+Call synchronous `writer.add(sample, sequence)` for every sample in order, starting at `1`. Inspect `writer.error` during recording.
+
+Await `writer.finish(result)` with the matching original final `RunResult`; `finish` validates all evidence and publishes the final path. Without a final result, await `writer.abort()`; incomplete evidence remains at `writer.partialPath` once samples have been accepted.
+
+Use CLI `--timeline` to record every collector sample. The latest-only `observeCommand().samples` iterator can skip samples and fail the writer's sequence or final-history validation.
+
+Do not treat missing samples as recorded after a writer error.
 
 ### Repeat workloads from the API
 
@@ -1287,11 +1417,19 @@ console.log({ outputDir, manifestSaved: outcome.manifestSaved });
 process.exitCode = outcome.cliExitCode;
 ```
 
-`RepeatOptions` requires `runs` and a new `outputDir`; `warmup` defaults to zero and `runOptions` uses the ordinary owned-command controls. Counts, per-attempt timeouts, input sharing, fail-fast behavior, privacy, and statistics match [repeat CLI](#repeat-a-workload).
+`RepeatOptions` requires `runs` and a new `outputDir`; `warmup` defaults to zero. `runOptions` uses the ordinary owned-command controls.
 
-`RepeatOutcome.result` remains available in memory when final manifest publication fails. Check both `manifestSaved` and `cliExitCode`; successful individual files do not prove the manifest was saved. `manifestSaved` means publication succeeded; a later temporary-file cleanup failure can change the in-memory outcome and exit status without modifying the already-published manifest. Argument and directory preparation failures can reject before a series starts. A pre-aborted signal starts no workload. Once a series is underway, attempt or artifact failures stop further work and are described in its completion metadata.
+Counts, per-attempt timeouts, input sharing, fail-fast behavior, privacy, and statistics match [repeat CLI](#repeat-a-workload).
 
-The API installs no global signal handlers. Pass a signal in `runOptions.signal`, forward application signals when needed, and await the outcome before exiting so completed results and the final manifest can be written.
+Check `manifestSaved` and `cliExitCode`; saved individual files do not prove the manifest was published. `RepeatOutcome.result` remains in memory if manifest publication fails.
+
+`manifestSaved` means publication succeeded. A later temporary-file cleanup failure can change the in-memory outcome and exit status without changing the published manifest.
+
+Argument and directory preparation failures can reject before a series starts. A pre-aborted signal starts no workload.
+
+After a series starts, attempt or artifact failures stop further work and appear in its completion metadata.
+
+The API installs no global signal handlers; forward application signals through `runOptions.signal` when needed. Await the outcome before exiting to allow completed results and the final manifest to be written.
 
 ### History from the API
 
@@ -1326,9 +1464,17 @@ console.log({ directory, durationMs: original.durationMs });
 await rebuildHistory(directory);
 ```
 
-History APIs are asynchronous except `renderHistoryEntries`. They load `simple-csv-tools` on demand, including when called from CommonJS. `runCommand` and the observation APIs do not save history implicitly; call `saveHistoryResult` after completion. Pass `{ timeline: completedTimelinePath }` as its third argument to retain a matching complete recording. For repeated runs, call `saveHistorySeries(directory, outcome.result, outputDir)` after `repeatCommand`, including when its final manifest failed but individual attempts were saved.
+History APIs are asynchronous except `renderHistoryEntries`. They load `simple-csv-tools` on demand, including from CommonJS.
 
-`HistoryEntry` contains flattened summary evidence, a stable ID, relative managed artifact paths, and a SHA-256 digest. `HistoryQueryOptions` uses the same filters and defaults as the CLI, with `sortBy` and `descending` properties. `HistorySaveOptions` accepts `timeline` only. Returned measurements retain their original public schema; history schema versions apply only to the derived catalog. No arbitrary transform callbacks or shell commands run while loading history.
+Call `saveHistoryResult` after `runCommand` or an observation completes; these APIs do not save history automatically. Pass `{ timeline: completedTimelinePath }` as its third argument to retain a matching complete recording.
+
+After `repeatCommand`, call `saveHistorySeries(directory, outcome.result, outputDir)`. This also works when the final manifest failed but individual attempts were saved.
+
+`HistoryEntry` contains flattened summary evidence, a stable ID, relative managed artifact paths, and a SHA-256 digest. `HistoryQueryOptions` matches CLI filters and defaults, with `sortBy` and `descending` properties.
+
+`HistorySaveOptions` accepts `timeline` only. Returned measurements keep their original public schema; history schema versions apply only to the derived catalog.
+
+Loading history runs no arbitrary transform callbacks or shell commands.
 
 ### Exported types and constants
 
@@ -1345,7 +1491,7 @@ Runtime constants are `DEFAULT_INTERVAL_MS` (`250`), `DEFAULT_MAX_SAMPLES` (`200
 
 ## Saved result reference
 
-JSON and the API share `RunResult` with `schemaVersion: 1`. Nullable measurements distinguish unavailable data from observed zero.
+JSON and the API share `RunResult` with `schemaVersion: 1`. `null` distinguishes unavailable measurements from observed zero.
 
 Durations use milliseconds, memory uses bytes, and `100%` CPU means one logical CPU. Numbers must be finite; counters are nonnegative integers.
 
@@ -1366,17 +1512,17 @@ Durations use milliseconds, memory uses bytes, and `100%` CPU means one logical 
 
 Exactly one of `termination.exitCode` and `termination.signal` is non-null. It records the leader's exit code from `0` through `255` or its actual terminating signal.
 
-`interrupted` records a shutdown request; `requestedSignal` is `SIGINT`, `SIGTERM`, or `null`. `escalated` records a SIGKILL escalation that was sent.
+`interrupted` records a shutdown request; `requestedSignal` is `SIGINT`, `SIGTERM`, or `null`. `escalated` records whether SIGKILL escalation was sent.
 
 Optional `timedOut` records a timeout as the first shutdown reason. A timeout requires `interrupted: true` and `requestedSignal: 'SIGTERM'`.
 
 A process can handle SIGTERM and return `exitCode: 0`, `signal: null`, and `timedOut: true`. Do not infer the requested shutdown from the actual exit.
 
-Older files omit `timedOut`. Absence means the field was not recorded, not that a timeout was impossible.
+Older files omit `timedOut`. A missing field does not rule out a timeout.
 
 `measurement.intervalMs`, `measurement.maxSamples`, and optional `measurement.topProcesses` record settings. `measurement.cpuQuality` and `measurement.rssQuality` summarize all observations.
 
-`measurement.diagnostics` holds at most 32 `{ code, message, count }` entries; new runs deduplicate by code. These describe collection or cleanup limitations without rejecting a completed run or including child logs.
+`measurement.diagnostics` holds at most 32 `{ code, message, count }` entries; new runs deduplicate by code. Entries describe collection or cleanup limits without rejecting completed runs or including child logs.
 
 ### Retained samples
 
@@ -1393,7 +1539,7 @@ Older files omit `timedOut`. Absence means the field was not recorded, not that 
 | `cpuBreakdown` (optional)  | `{ userPercent, systemPercent, quality }`; both percentages are available together or both are `null`.                                         |
 | `processes` (optional)     | `{ cpu: ProcessDetail[], rss: ProcessDetail[] }`, independently ranked snapshot contributors; absent unless requested or after detail pruning. |
 
-Total CPU and user/system CPU have independent availability and coverage. Both own component counters must be comparable for a process to contribute.
+Total CPU and user/system CPU have independent availability and coverage. A process contributes component CPU only when both its own counters are comparable.
 
 User plus system need not equal total CPU; macOS formats these counters independently. RSS observations use integer bytes; averages may be fractional.
 
@@ -1416,11 +1562,11 @@ User plus system need not equal total CPU; macOS formats these counters independ
 
 Compute observed CPU time as `averageCpuPercent / 100 * cpuCoveredMs`; preserve `null` when the average is unavailable. This value is not stored separately.
 
-A single RSS observation can provide a maximum while `rssAverage.bytes` stays `null`, because an interval needs two endpoints.
+A single RSS observation can provide a maximum. `rssAverage.bytes` stays `null` because an interval needs two endpoints.
 
 `history.collected` counts completed samples; `retained` equals `samples.length`, and `dropped` equals `collected - retained`. `fromElapsedMs` and `toElapsedMs` match retained endpoints; both are `null` for empty history.
 
-Optional `history.processDetailsDropped` counts sample contributor blocks removed to satisfy the independent 20,000-row detail budget. It does not count numeric history eviction and does not imply loss of whole-run peaks.
+Optional `history.processDetailsDropped` counts contributor blocks removed under the independent 20,000-row detail budget. It excludes numeric history eviction and does not imply loss of whole-run peaks.
 
 Use `summary` for whole-run statistics. Recomputing from `samples` loses earlier observations when `dropped > 0`.
 
@@ -1432,9 +1578,11 @@ Use `summary` for whole-run statistics. Recomputing from `samples` loses earlier
 - `unavailable` means no usable observation or interval exists.
 - Coverage measures observed time, not process discovery. A `complete` metric can have reduced coverage because the run's beginning or end was not sampled.
 
-Version-one additions include `Sample.cpuBreakdown`, `RunSummary.cpuBreakdown`, `RunSummary.rssAverage`, `RunSummary.collection`, `RunSummary.peaks`, and `termination.timedOut`. Optional process detail adds `measurement.topProcesses`, `Sample.processes`, and `history.processDetailsDropped`. Earlier schema-one runs remain readable without these fields; new producers include the applicable additions.
+Version-one additions include `Sample.cpuBreakdown`, `RunSummary.cpuBreakdown`, `RunSummary.rssAverage`, `RunSummary.collection`, `RunSummary.peaks`, and `termination.timedOut`. Optional process detail adds `measurement.topProcesses`, `Sample.processes`, and `history.processDetailsDropped`.
 
-Parsing and serialization preserve omissions and existing field meanings. Use optional access and display missing additions as unavailable; do not reconstruct them from retained history.
+Earlier schema-one runs remain readable without these fields. New producers include the applicable additions.
+
+Parsing and serialization preserve omissions and field meanings. Use optional access and display missing additions as unavailable; do not reconstruct them from retained history.
 
 Unsupported schema versions are rejected.
 
@@ -1446,7 +1594,7 @@ Component totals cannot grow without additional component coverage; collection m
 
 ### Observation and series artifacts
 
-An `ObservationResult` retains run measurement, sample, summary, and history fields, but replaces owned-command termination with:
+An `ObservationResult` keeps run measurement, sample, summary, and history fields. The following fields replace owned-command termination:
 
 | Field                             | Meaning                                                                                             |
 | --------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -1457,7 +1605,7 @@ An `ObservationResult` retains run measurement, sample, summary, and history fie
 | `observation.requestedDurationMs` | Requested collection window, independent of actual elapsed duration.                                |
 | `durationMs`                      | Monotonic observation duration after preflight; includes no invented target lifetime.               |
 
-Observation JSON must not contain `termination`. Use `parseObservationResult` and `serializeObservationResult`; `parseResult` remains the run-specific contract.
+Observation JSON must not contain `termination`. Use `parseObservationResult` and `serializeObservationResult`; `parseResult` accepts runs only.
 
 A `SeriesResult` is a separate `schemaVersion: 1`, `kind: 'series'` manifest:
 
@@ -1470,15 +1618,17 @@ A `SeriesResult` is a separate `schemaVersion: 1`, `kind: 'series'` manifest:
 | `statisticsMinCoverage`                    | `0.9` for CPU/RSS eligibility.                                                                                                   |
 | `statistics`                               | `durationMs`, `observedCpuMs`, and `maxObservedRssBytes` distributions with unit, count, excluded, min, median, and max.         |
 
-Completion reasons are `completed`, `run-failed`, `timed-out`, `interrupted`, `run-error`, and `artifact-error`. `attempt.file: null` means that completed attempt could not be saved. There is no synthetic attempt result when a workload never produced a `RunResult`. Manifest filenames refer only to separate artifacts; parsing and rendering do not follow them.
+Completion reasons are `completed`, `run-failed`, `timed-out`, `interrupted`, `run-error`, and `artifact-error`. `attempt.file: null` means the completed attempt could not be saved.
 
-`parseSeries` checks bounded counts, ordering, completion consistency, attempt metrics, and recomputed descriptive statistics. It cannot establish that referenced files still exist or that those files match a manifest; validate each artifact separately when that evidence matters.
+Workloads that never produce a `RunResult` have no synthetic attempt result. Manifest filenames reference separate artifacts; parsing and rendering do not follow them.
+
+`parseSeries` checks bounded counts, ordering, completion consistency, attempt metrics, and recomputed descriptive statistics. Validate referenced artifacts separately to confirm they exist and match the manifest.
 
 ## API errors
 
 `RunChartError` extends `Error` with stable `code`, optional field/file `path`, and optional original `cause`. Check `code` for application logic; messages explain failures.
 
-Construct it with `new RunChartError(code, message, options?)`, using an `ERROR_CODES` value. `options` may contain `path: string` and `cause: unknown`; consider whether system details in causes belong in your logs.
+Construct it with `new RunChartError(code, message, options?)`, using an `ERROR_CODES` value. `options` accepts `path: string` and `cause: unknown`; check causes for sensitive system details before logging them.
 
 | `ERROR_CODES` key      | Exact code                           | Meaning                                                                |
 | ---------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
@@ -1496,7 +1646,9 @@ Construct it with `new RunChartError(code, message, options?)`, using an `ERROR_
 | `IO`                   | `ERR_RUN_CHART_IO`                   | Artifact reading, writing, cleanup, or timeline queue overflow failed. |
 | `REPORT`               | `ERR_RUN_CHART_REPORT`               | Exported reserved category; currently unused.                          |
 
-`FILE_EXISTS` and `IO` also apply to public timeline and repeated-run file operations. Public string APIs do not open files. Ordinary nonzero exits and post-start timeouts return results; repeated-run outcomes report stopping and manifest-publication failures explicitly.
+`FILE_EXISTS` and `IO` also apply to public timeline and repeated-run file operations. Public string APIs do not open files.
+
+Ordinary nonzero exits and post-start timeouts return results. Repeated-run outcomes report stopping and manifest-publication failures.
 
 Returned measurement diagnostics are separate from thrown `RunChartError` instances.
 
@@ -1512,7 +1664,7 @@ A new process, reused PID, reset counter, or read gap starts a baseline without 
 
 The first CPU sample and intervals without comparable processes are `null`. A measured idle interval can be zero.
 
-Average CPU weights available intervals by their duration, including partial intervals. Coverage measures their time and fraction of the leader's run; it does not guarantee discovery of every process.
+Average CPU weights available intervals by duration, including partial intervals. Coverage measures their duration and share of the leader's run, not whether every process was found.
 
 Observed CPU time is average CPU multiplied by covered time, divided by 100. It estimates observed work, not exact total CPU time.
 
@@ -1544,7 +1696,7 @@ Collection statistics report mean/max snapshot duration and maximum scheduling d
 
 ### Worked metric examples
 
-These synthetic examples illustrate the calculations and missing-data rules.
+These synthetic examples show calculations and missing-data rules.
 
 #### CPU with unequal intervals
 
@@ -1571,7 +1723,7 @@ The unavailable interval adds neither covered time nor estimated CPU time. Whole
 
 #### RSS with missing observations
 
-This separate example observes two processes and ends at 1200 ms. RSS values below use MiB; saved results store bytes.
+This two-process example ends at 1200 ms. The table uses MiB; saved results store bytes.
 
 | Observation time (ms) | Process A RSS (MiB) | Process B RSS (MiB) | Observed sum RSS (MiB) |
 | --------------------- | ------------------- | ------------------- | ---------------------- |
@@ -1589,7 +1741,7 @@ This separate example observes two processes and ends at 1200 ms. RSS values bel
 
 Average observed sum RSS is `24000 / 500 = 48 MiB`, with `partial` quality and 500 ms coverage. The missing endpoint excludes both 100–400 ms and 400–600 ms.
 
-Nothing is extrapolated over the final 1000–1200 ms before exit. An initial gap before the first observation would also remain uncovered.
+The final 1000–1200 ms remain uncovered. A gap before the first observation would also remain uncovered.
 
 Maximum observed sum RSS is 70 MiB. Adding the separate process peaks, `40 + 50 = 90 MiB`, would overstate the observed simultaneous maximum.
 
@@ -1601,21 +1753,23 @@ CPU remains 106.25% over 800 ms; average RSS remains 48 MiB over 500 ms. Recompu
 
 ## Process lifecycle and platform limits
 
-Spawned runs discover descendants and members of the workload's detached process group. Attach discovers the target and observed descendants without adopting or signaling that group. Observed identities remain tracked after reparenting or explicit read failures, within the tracking limit.
+Spawned runs discover descendants and members of the workload's detached process group. Attach discovers the target and observed descendants without adopting or signaling that group.
+
+Observed identities remain tracked after reparenting or explicit read failures, within the tracking limit.
 
 Unreadable identities contribute no sums or counts; recovered CPU starts a fresh baseline. Confirmed absence, zombies, and replacements are discarded; the monitor and backend helpers are excluded.
 
 Each identity set holds at most 100,000 readable and unresolved entries, with readable observations taking priority. Diagnostics retain at most 32 categories.
 
-Natural leader exit stops sampling without waiting for or killing surviving children. A conservative warning reflects the last completed observation.
+Natural leader exit stops sampling without waiting for or killing surviving children. Survivor warnings use the last completed observation.
 
-Descendants that leave the session before discovery or escape the controlled group before interruption cannot be reliably controlled.
+Control is unreliable for descendants that leave the session before discovery or escape the group before interruption.
 
 The CLI forwards SIGINT/SIGTERM to the private child group and attempts verified SIGKILL escalation after two seconds. Further interruptions can accelerate escalation, and cleanup continues after leader exit.
 
 JSON records the requested signal separately from actual leader termination. A changed leader identity or observed ESRCH revokes authority; non-atomic POSIX checks cannot eliminate rapid group-ID reuse races.
 
-Original group identities survive explicit read failures within the tracking limit. After leader exit, an unreadable leader requires a readable matching original member to authorize signaling.
+Original group identities survive explicit read failures within the tracking limit. After leader exit, signaling an unreadable leader's group requires a readable matching original member.
 
 Without that match, escalation is suppressed and `GROUP_UNVERIFIED` warns of possible survivors. Confirmed group absence stays quiet.
 
@@ -1639,19 +1793,29 @@ Compact sparklines use equal time windows and mark missing bins with `·`; the s
 
 `renderReport` produces identical text for identical results and options. It does not choose terminal settings.
 
-`simple-ascii-chart@6.0.0` reads cached `process.stdout.columns` even with explicit dimensions, but regression tests confirm it does not affect reports. Version `5.4.0` lacks the required sparkline/null-gap API; this package neither patches the dependency nor mutates globals to hide that read.
+`simple-ascii-chart@6.0.0` reads cached `process.stdout.columns` even with explicit dimensions; regression tests confirm reports are unaffected. Version `5.4.0` lacks the required sparkline/null-gap API.
+
+This package neither patches the dependency nor mutates globals to hide that read.
 
 See [Saved result reference](#saved-result-reference) for schema and compatibility rules.
 
-Saved CPU/RSS integrals must fit retained evidence, additional covered time, and declared maxima; coverage cannot exceed the last observation. Component totals and collection means must also fit retained evidence, without reconstructing discarded samples or assuming unchanged averages.
+Saved CPU/RSS integrals must fit retained evidence, additional covered time, and declared maxima. Coverage cannot exceed the last observation.
 
-`run --output` prepares an exclusive same-directory temporary file with mode `0600` before spawn, then writes, syncs, and publishes through an atomic no-overwrite hard link after completion. Attach uses the same JSON publication boundary. Existing files and symlinks are preserved; temporary reservations are cleaned up. Timeline and series artifact rules are described in their command sections.
+Component totals and collection means must fit retained evidence. Validation neither reconstructs discarded samples nor assumes unchanged averages.
+
+Before spawn, `run --output` reserves an exclusive same-directory temporary file with mode `0600`. After completion, it writes, syncs, and publishes through an atomic no-overwrite hard link.
+
+Attach uses the same JSON publication rules. Existing files and symlinks are preserved; temporary reservations are removed.
+
+See the command sections for timeline and series artifact rules.
 
 Filesystems must support hard links; failure never falls back to overwrite. Shell redirection of `show` output follows the shell's permissions and overwrite rules.
 
-Measurement artifacts exclude environment, cwd, hostname, raw argv, child logs, and foreign process tables. Opt-in contributor details expose PIDs, PPIDs, and opaque process identities; attach also records its target PID and identity. Child log files are separate artifacts containing unrestricted workload output. The default label is the program's basename; custom labels are public, so keep secrets out.
+Measurement artifacts exclude environment, cwd, hostname, raw argv, child logs, and foreign process tables. Opt-in contributors expose PIDs, PPIDs, and opaque process identities; attach also records its target PID and identity.
 
-Displayed labels and diagnostics have terminal controls removed and length bounded. This does not guarantee automatic secret redaction.
+Separate child log files contain unrestricted workload output. Labels default to the program's basename; custom labels are public, so keep secrets out.
+
+Displayed labels and diagnostics have terminal controls removed and length bounded. Do not rely on automatic secret redaction.
 
 ## Runnable workloads
 
@@ -1665,7 +1829,7 @@ node dist/cli.js --interval 100 --compact -- node examples/process-tree.mjs
 
 The examples run bounded CPU work, retain 64 MiB of touched memory, and create a child and grandchild. `npm run examples` runs all three.
 
-`node scripts/overhead.mjs` alternates bare and monitored runs of a fixed workload and prints raw timings. It sets no CI threshold or performance guarantee.
+`node scripts/overhead.mjs` alternates bare and monitored runs of a fixed workload, then prints raw timings. It sets no CI threshold or performance guarantee.
 
 ## OS sources and implementation notes
 
@@ -1713,7 +1877,7 @@ Package structure and documentation follow [simple-ascii-chart](https://github.c
 
 Backends collect observations; aggregation computes metrics; presentation consumes portable results. Pure functions evaluate bounded group identities and ownership, while the command lifecycle owns signals and cleanup.
 
-Tests inject clocks, schedulers, spawners, and backends internally. These are not public extension points.
+Tests inject clocks, schedulers, spawners, and backends through internal extension points.
 
 Keep strict TypeScript, extensionless imports, and the existing `@model`, `@constants`, `@helpers/*`, and `@services/*` boundaries. Prefer small functions and composition; avoid DI containers, manager frameworks, and implicit configuration.
 
@@ -1748,41 +1912,65 @@ npm run examples
 
 `npm run check` runs typecheck → lint → unit tests → build/integration tests → export analysis → consumer checks. Use `node scripts/examples.mjs` afterward to reuse the build.
 
-Export analysis and consumer checks use temporary package archives, preserving existing release tarballs in the project directory. Consumer installation may need network access for runtime dependencies. Published packages have no installation-time tests.
+Export analysis and consumer checks use temporary archives, preserving existing release tarballs. Consumer installation may need network access for runtime dependencies.
 
-ESLint follows `simple-ascii-chart` rules: sorted and grouped imports, aliases instead of parent-relative imports, arrow functions, dedicated type files, documented exports, and production limits of 15 complexity and 120 function lines. Generator declarations are the syntax exception because JavaScript has no generator arrow functions. The parser accepts ES2022 for this package's existing top-level await. The current development and runtime minimum is Node 22.18.0, matching the CSV dependency.
+Published packages have no installation-time tests.
+
+ESLint follows `simple-ascii-chart`: sorted/grouped imports, aliases instead of parent-relative imports, arrow functions, dedicated type files, and documented exports. Production limits are 15 complexity and 120 function lines.
+
+Generator declarations are exempt because JavaScript has no generator arrow functions. The parser accepts ES2022 for existing top-level await.
+
+Development and runtime require Node 22.18.0 or later, matching the CSV dependency.
 
 Prettier uses 100-column lines, single quotes, and trailing commas. Generated builds, coverage, lockfiles, tarballs, and snapshots remain excluded from formatting.
 
-Tests use Jest 30, the Node environment, and ts-jest, retaining separate unit and integration projects. Unit tests retain CommonJS transformation for existing module mocks; integration and package tests execute the built ESM CLI and ESM/CJS API. Babel coverage includes all runtime TypeScript, including modules not imported by a test. Only tests, erased type files, and the four-line top-level-await CLI launcher are excluded; native CLI integration tests exercise that launcher. Integration, watch, and snapshot-update commands do not overwrite the unit coverage report.
+Tests use Jest 30, the Node environment, and ts-jest in separate unit and integration projects. Unit tests use CommonJS transformation for existing module mocks; integration and package tests run the built ESM CLI and ESM/CJS API.
 
-`npm test` enforces minimum coverage of 93% statements, 87% branches, 96% functions, and 94% lines. Reports are written to `coverage/index.html`, `coverage/coverage-summary.json`, and `coverage/cobertura-coverage.xml`. The reference package's 99–100% thresholds use its imported-file coverage denominator; this package includes every runtime module described above.
+Babel coverage includes all runtime TypeScript, even modules no test imports. It excludes tests, erased type files, and the four-line top-level-await CLI launcher, which native integration tests exercise.
+
+Integration, watch, and snapshot-update commands preserve the unit coverage report.
+
+`npm test` requires 93% statement, 87% branch, 96% function, and 94% line coverage. Reports appear in `coverage/index.html`, `coverage/coverage-summary.json`, and `coverage/cobertura-coverage.xml`.
+
+The reference package's 99–100% thresholds cover imported files. This package covers every runtime module described above.
 
 Build tooling pins `tsdown@0.12.9` and scoped Rolldown/declaration-plugin versions. Preserve the declared Node minimum when upgrading; do not conceal incompatibility with global polyfills.
 
-To verify an unpublished CSV release candidate without changing the product dependency specification, provide its packed archive to the isolated package-consumer check:
+Pass an unpublished CSV candidate's packed archive to the isolated consumer check without changing the product dependency:
 
 ```sh
 RUN_CHART_CSV_PACKAGE=/absolute/path/simple-csv-tools-1.0.0.tgz npm run test:package
 ```
 
-The override is test-only; published manifests keep `simple-csv-tools: 1.0.0`. The lockfile integrity identifies the tested candidate bytes. Before a release depending on the registry package, regenerate that entry from the actual published archive if its bytes differ and verify a clean `npm ci`.
+The override is test-only; published manifests keep `simple-csv-tools: 1.0.0`. Lockfile integrity identifies the tested candidate bytes.
+
+Before releasing with the registry package, regenerate that lockfile entry if the published archive's bytes differ. Verify a clean `npm ci`.
 
 ### History integration verification
 
-On September 9, 2026, the history implementation passed `npm run check` on macOS arm64 and a disposable Debian Linux arm64 container, both using exact Node 22.18.0. Each run passed **697 unit tests, 3 snapshots, and 91 native integration tests**, TypeScript, ESLint/Prettier, build, export analysis, and installed ESM/CJS/declaration/CLI workflows. All three standalone workloads passed on both platforms; the new history API README recipe also ran on macOS.
+On September 9, 2026, history passed `npm run check` on macOS arm64 and a disposable Debian Linux arm64 container. Both used exact Node 22.18.0.
 
-macOS coverage was 94.52% statements, 88.99% branches, 96.97% functions, and 95.29% lines; Linux was 94.54%, 89.02%, 96.97%, and 95.29%. Existing thresholds and report snapshots were preserved. Tests cover capture/import/query/replay/comparison/rebuild, repeated-run grouping, source deletion, exact text and nullable metrics, concurrent updates, fault recovery, and conflicting complete timelines with identical retained-result footers.
+Each run passed **697 unit tests, 3 snapshots, and 91 native integration tests**, TypeScript, ESLint/Prettier, build, export analysis, and installed ESM/CJS/declaration/CLI workflows. All three standalone workloads passed on both platforms; the history API README recipe also ran on macOS.
 
-The final Linux consumer check exposed an existing attach timer that could report `duration-elapsed` just before its requested window, producing an invalid saved observation. Deadline callbacks now recheck monotonic elapsed time and reschedule early wakes; recorded duration remains measured. Two deterministic regressions cover repeated early wakes and cancellation. A fresh installed Linux consumer then completed 30 consecutive 300 ms attach captures: every observation covered at least 300 ms, serialized successfully, and left the target alive.
+macOS coverage was 94.52% statements, 88.99% branches, 96.97% functions, and 95.29% lines; Linux was 94.54%, 89.02%, 96.97%, and 95.29%. Thresholds and report snapshots were unchanged.
 
-Verification supplied the local `simple-csv-tools@1.0.0` release-candidate tarball to isolated installations and package consumers; the CSV source repository was unchanged. The product manifest uses the ordinary npm dependency. Linux clean installation temporarily resolved that exact tarball in a copied lockfile, then restored the product lockfile before checks. These checks verify candidate integration; they do not claim registry publication or a hosted CI run.
+Tests covered capture/import/query/replay/comparison/rebuild, repeated-run grouping, source deletion, exact text and nullable metrics, concurrent updates, and fault recovery. They also covered conflicting complete timelines with identical retained-result footers.
+
+The final Linux consumer check found an attach timer that could report `duration-elapsed` early, producing an invalid saved observation. Deadline callbacks now recheck monotonic elapsed time and reschedule early wakes; recorded duration remains measured.
+
+Two deterministic regressions covered repeated early wakes and cancellation. A fresh installed Linux consumer completed 30 consecutive 300 ms attach captures, each covering at least 300 ms, serializing successfully, and leaving the target alive.
+
+Verification used the local `simple-csv-tools@1.0.0` release-candidate tarball in isolated installations and package consumers. The CSV source repository was unchanged; the product manifest uses the ordinary npm dependency.
+
+Linux clean installation resolved that tarball in a copied lockfile, then restored the product lockfile before checks. These checks verified candidate integration, not registry publication or hosted CI.
 
 ### Tooling and coverage verification
 
-After aligning the lint rules on September 8, 2026, `npm run check` passed on macOS arm64 and a native Linux arm64 container with exact Node 22.0.0. The checks include **502 unit tests, 3 snapshots, 85 integration tests**, TypeScript, ESLint/Prettier, build, export analysis, and installed ESM/CJS/CLI package workflows. macOS Node 22.17.0 also passed the constituent checks; all three standalone example workloads passed on macOS and Linux.
+After lint alignment on September 8, 2026, `npm run check` passed on macOS arm64 and a native Linux arm64 container with exact Node 22.0.0. macOS Node 22.17.0 also passed the constituent checks.
 
-Coverage below compares the original 390-test suite with the expanded 502-test suite using the same Babel coverage scope. The complete runtime module count grew from 75 to 78 as functions were split to meet the lint limits.
+Checks included **502 unit tests, 3 snapshots, 85 integration tests**, TypeScript, ESLint/Prettier, build, export analysis, and installed ESM/CJS/CLI package workflows. All three standalone workloads passed on macOS and Linux.
+
+Coverage compares the 390-test and 502-test suites using the same Babel scope. Splitting functions to meet lint limits increased runtime modules from 75 to 78.
 
 | Metric     | Before | After, macOS | Enforced minimum |
 | ---------- | -----: | -----------: | ---------------: |
@@ -1791,9 +1979,13 @@ Coverage below compares the original 390-test suite with the expanded 502-test s
 | Functions  | 83.73% |       96.63% |              96% |
 | Lines      | 85.63% |       94.49% |              94% |
 
-Linux coverage was 93.74% statements, 87.60% branches, 96.63% functions, and 94.49% lines. New tests cover public exports, CLI dispatch, command and observation interruptions, output stream errors, artifact publication failures, saved-file formats, and exact validation error paths. Export-check regressions also verify archive preservation, failure exit codes, and temporary cleanup. Independent comparisons against a saved source baseline also checked parser, terminal text, timeline bins, sampling, process identity, and retained statistics; these are synthetic equivalence checks, separate from native integration results.
+Linux coverage was 93.74% statements, 87.60% branches, 96.63% functions, and 94.49% lines. New tests covered public exports, CLI dispatch, command and observation interruptions, output stream errors, artifact publication failures, saved-file formats, and exact validation errors.
 
-Effective ESLint rules were compared with `simple-ascii-chart` across six file scopes, and 14 rule smoke checks passed. The existing transitive development dependency `eslint-visitor-keys@5.0.1` still emits an engine warning on Node 22.0.0; the clean Linux install, lint, tests, and build passed. Runtime dependencies and the Node runtime floor were unchanged at that September 8 revision.
+Export-check regressions verified archive preservation, failure exit codes, and temporary cleanup. Synthetic comparisons against a saved baseline checked parser, terminal text, timeline bins, sampling, process identity, and retained statistics separately from native integration.
+
+Effective ESLint rules were compared with `simple-ascii-chart` across six file scopes, and 14 rule smoke checks passed. The transitive development dependency `eslint-visitor-keys@5.0.1` emitted an engine warning on Node 22.0.0; clean Linux installation, lint, tests, and build passed.
+
+Runtime dependencies and the Node minimum were unchanged at that September 8 revision.
 
 ### Contributing
 
@@ -1855,7 +2047,7 @@ Releases use npm scripts and one CI workflow. There is no automated publication,
 
 Publication previews still create real temporary artifacts and consumers for verification. Only those temporary npm calls override inherited dry-run settings; see [npm lifecycle documentation](https://docs.npmjs.com/cli/v10/using-npm/scripts/#life-cycle-operation-order).
 
-1. Choose the version and update [Release notes](#release-notes); keep the version for the same unreleased candidate. For a bump without commits or tags, use `npm version patch --no-git-tag-version`, substituting `minor`, `major`, or an explicit version.
+1. Choose the version and update [Release notes](#release-notes); retain it for the same unreleased candidate. To bump without commits or tags, use `npm version patch --no-git-tag-version`, substituting `minor`, `major`, or an explicit version.
 2. Run `npm ci` and `npm run release:pack`. A failed check stops creation of the final `gtktsc-run-chart-<version>.tgz`.
 3. Complete platform verification, run `npm audit`, and inspect documentation, package files, declarations, executable mode, and external dependency. Verify help, `doctor`, normal/nonzero/timeout runs, private JSON, offline formats, and comparisons; integration and consumer tests cover most paths.
 4. After approval, the maintainer publishes from the checkout with `npm publish --access public`. Publishing a `.tgz` skips the checkout's `prepublishOnly` guard.
@@ -1875,7 +2067,9 @@ The checksum identifies that exact tarball. Keep it outside this README, which t
 
 The historical observations below predate the functional expansion. See [Functional acceptance evidence](#functional-acceptance-evidence) for earlier functional verification; history verification is recorded separately.
 
-CI defines six jobs: `ubuntu-latest` and `macos-latest`, each with Node 22, Node 24, and exact Node 22.18.0. Every job runs `npm ci`, `npm run check`, then `node scripts/examples.mjs`. Local native evidence is recorded separately below; configuring this matrix does not claim that a hosted CI run has occurred.
+CI defines six jobs: `ubuntu-latest` and `macos-latest`, each with Node 22, Node 24, and exact Node 22.18.0. Each runs `npm ci`, `npm run check`, then `node scripts/examples.mjs`.
+
+Local native evidence appears below. The configured matrix does not establish a hosted CI pass.
 
 Run `npm ci` and `npm run release:pack` on each additional host/runtime. Record OS, distribution, architecture, Node version, and results.
 
@@ -1921,11 +2115,13 @@ Report collection timing covers snapshots and scheduling delay, not total tool o
 - Non-owning PID observation with separate result semantics and compatible-window comparisons.
 - Explicit sequential repeated runs, optional warmups, independent artifacts, and descriptive distributions.
 
-Timeout shutdown returns 124, with the first stop reason taking precedence. Descriptive comparisons keep status 0; explicit checks return 3 for regression or 4 for inconclusive evidence. Ordinary JSON CSV contains retained samples, while complete timeline CSV contains every recorded sample. Missing historical statistics stay unavailable.
+Timeout shutdown returns 124; the first stop reason takes precedence. Descriptive comparisons return 0; explicit checks return 3 for regression or 4 for inconclusive evidence.
+
+CSV from ordinary JSON contains retained samples; complete timeline CSV contains every recorded sample. Missing historical statistics stay unavailable.
 
 ## Functional acceptance evidence
 
-Before the tooling-alignment refactor on September 8, 2026, every environment below passed `npm run check` and `node scripts/examples.mjs`: strict typecheck, ESLint/Prettier, **390 unit tests, 3 snapshots, 85 integration tests**, build, export analysis, installed package workflows, and all three standalone workloads.
+Before tooling alignment on September 8, 2026, every environment below passed `npm run check` and `node scripts/examples.mjs`. Checks included strict typecheck, ESLint/Prettier, **390 unit tests, 3 snapshots, 85 integration tests**, build, export analysis, installed package workflows, and all three standalone workloads.
 
 | Environment                | Architecture | Node    | npm     | Result |
 | -------------------------- | ------------ | ------- | ------- | ------ |
@@ -1935,7 +2131,9 @@ Before the tooling-alignment refactor on September 8, 2026, every environment be
 | Linux, Debian 12 container | arm64        | 22.13.0 | 10.9.2  | Pass   |
 | Linux, Debian 12 container | arm64        | 24.18.0 | 11.16.0 | Pass   |
 
-Linux checks used the real `/proc` backend and native process/signal behavior inside isolated containers. macOS checks used `/bin/ps`. The exact Node 22.0.0 installation emitted an engine warning for a transitive development lint dependency; its actual lint, build, and test checks passed. Runtime dependencies and the Node floor were unchanged at that revision.
+Linux checks used the real `/proc` backend and native process/signal behavior inside isolated containers. macOS checks used `/bin/ps`.
+
+Exact Node 22.0.0 emitted an engine warning for a transitive development lint dependency; lint, build, and tests passed. Runtime dependencies and the Node minimum were unchanged at that revision.
 
 | Functional boundary                   | Evidence                                                                                                                                                                                            |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1949,15 +2147,23 @@ Linux checks used the real `/proc` backend and native process/signal behavior in
 | Repeat                                | Sequential warmups/trials, shared stdin, stop on failure/timeout/interruption, preserved artifacts/status, manifest faults, and descriptive statistics.                                             |
 | Installed consumers and compatibility | Actual ESM and CJS execution of every new API boundary, NodeNext `.mts`/`.cts`, side-effect-free imports, installed CLI flows including failing/interrupted series, and legacy schema-one fixtures. |
 
-All **11 JavaScript/TypeScript README examples** were also executed on macOS arm64 with Node 22.17.0 using real saved inputs; the TypeScript example passed strict NodeNext checking. Additional checks interrupted the signal example after `workload ready`, verified that the attach target survived, and validated every repeated-run artifact and full timeline CSV.
+All **11 JavaScript/TypeScript README examples** ran on macOS arm64 with Node 22.17.0 using real saved inputs. The TypeScript example passed strict NodeNext checking.
 
-Bounded-structure tests replay **21,601 samples covering six synthetic hours** with a two-sample footer, reduce **86,401 observations covering a synthetic day** into fixed chart bins, and exercise the **20,000 process-detail row budget** while retaining numeric samples and peak evidence. Slow-disk tests bound the active write plus queued bytes and preserve an explicit incomplete artifact. These are accelerated synthetic histories, not six-hour or day-long wall-clock runs.
+Additional checks interrupted the signal example after `workload ready` and verified that the attach target survived. They validated every repeated-run artifact and full timeline CSV.
+
+Bounded-structure tests replay **21,601 samples covering six synthetic hours** with a two-sample footer. They reduce **86,401 observations covering a synthetic day** into fixed chart bins.
+
+Tests exercise the **20,000 process-detail row budget** while retaining numeric samples and peak evidence. Slow-disk tests bound the active write plus queued bytes and preserve an explicit incomplete artifact.
+
+These accelerated synthetic histories are not six-hour or day-long wall-clock runs.
 
 ### Recorded overhead observations
 
 After the verification jobs finished, `node scripts/overhead.mjs` measured its fixed CPU workload on macOS arm64 / Node 22.17.0. Three alternating bare/monitored pairs took 534.5/579.3 ms, 531.5/578.3 ms, and 530.4/575.3 ms: observed wall-time differences of 44.8, 46.9, and 44.9 ms.
 
-A separate feature probe ran three fixed-work children, each performing 600,000,000 square-root loop iterations. Every mode used a real PTY; monitored modes used a 100 ms interval and quiet child output. Three rounds reversed mode order in the middle round. The table contains medians, with CPU and maximum RSS taken from the outer Node process's `process.resourceUsage()` at exit.
+A separate probe ran three fixed-work children, each performing 600,000,000 square-root loop iterations. Every mode used a real PTY; monitored modes used a 100 ms interval and quiet child output.
+
+The probe ran three rounds, reversing mode order in the middle round. The table shows medians, with CPU and maximum RSS from the outer Node process's `process.resourceUsage()` at exit.
 
 | Mode                                            | Wall time (ms) | Outer-process CPU time (ms) | Outer-process maximum RSS (MiB) |
 | ----------------------------------------------- | -------------: | --------------------------: | ------------------------------: |
@@ -1967,7 +2173,11 @@ A separate feature probe ran three fixed-work children, each performing 600,000,
 | Monitor with `--timeline` and `--max-samples 2` |         2717.9 |                       148.0 |                            80.4 |
 | Monitor with `--top-processes 5`                |         2728.1 |                       140.1 |                            81.2 |
 
-The outer process is the workload supervisor in the bare case and `run-chart` in monitored cases; those CPU/RSS columns exclude workload children and separate `ps` helpers. Wall time includes the complete command and reporting. Live output contained actual terminal control sequences, and all feature runs completed successfully. These small, host-specific samples demonstrate the tested paths and observed cost; they are not statistical significance, a worst-case memory bound, or a performance guarantee.
+The outer process is the workload supervisor for bare runs and `run-chart` for monitored runs. Its CPU/RSS columns exclude workload children and separate `ps` helpers.
+
+Wall time includes the complete command and reporting. Live output contained terminal control sequences, and all feature runs succeeded.
+
+These small, host-specific samples show tested paths and observed cost. They establish no statistical significance, worst-case memory bound, or performance guarantee.
 
 ```sh
 npm run check
