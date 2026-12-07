@@ -24,8 +24,8 @@ jest.mock('@cli/output', () => ({
 describe('repeat command lifecycle', () => {
   let directory: string;
   let outputDir: string;
-  let intListeners: NodeJS.SignalsListener[];
-  let termListeners: NodeJS.SignalsListener[];
+  let intListeners: ReturnType<NodeJS.Process['listeners']>;
+  let termListeners: ReturnType<NodeJS.Process['listeners']>;
   let tty: PropertyDescriptor | undefined;
   const live = { update: jest.fn(), stop: jest.fn() };
   const options = (): Extract<ParsedCli, { mode: 'repeat' }> => ({
