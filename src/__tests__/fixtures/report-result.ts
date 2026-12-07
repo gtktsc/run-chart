@@ -1,3 +1,4 @@
+import { TOOL_VERSION } from '@constants';
 import type { RunResult, Sample } from '@model';
 
 /** Synthetic deterministic report fixture; not a system measurement.
@@ -5,7 +6,7 @@ import type { RunResult, Sample } from '@model';
  */
 export const reportResult = (): RunResult => ({
   schemaVersion: 1,
-  toolVersion: '0.1.0',
+  toolVersion: TOOL_VERSION,
   commandLabel: 'example build',
   platform: 'linux',
   arch: 'x64',
