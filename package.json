@@ -1,6 +1,6 @@
 {
   "name": "run-chart",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Measure the CPU and memory usage of any command and its process tree with a Node.js CLI or API, print terminal charts, and check regression budgets in CI.",
   "type": "module",
   "main": "./dist/index.cjs",
