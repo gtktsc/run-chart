@@ -1,7 +1,7 @@
 {
   "name": "run-chart",
   "version": "0.1.0",
-  "description": "Measure command CPU and memory, print terminal charts, and compare saved runs.",
+  "description": "Measure the CPU and memory usage of any command and its process tree with a Node.js CLI or API, print terminal charts, and check regression budgets in CI.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -32,15 +32,34 @@
   ],
   "sideEffects": false,
   "license": "MIT",
-  "author": "gtktsc",
+  "author": "Bartosz Gryta (https://gtktsc.com)",
+  "funding": "https://buymeacoffee.com/gtktsc",
+  "homepage": "https://run-chart.gtktsc.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gtktsc/run-chart.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gtktsc/run-chart/issues"
+  },
   "keywords": [
     "cli",
     "cpu",
+    "cpu-usage",
     "memory",
+    "memory-usage",
     "rss",
     "performance",
     "process",
-    "terminal"
+    "process-tree",
+    "monitor",
+    "resource-usage",
+    "regression",
+    "ci",
+    "terminal",
+    "terminal-chart",
+    "nodejs",
+    "typescript"
   ],
   "publishConfig": {
     "access": "public"

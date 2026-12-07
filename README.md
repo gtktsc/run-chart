@@ -6,6 +6,8 @@ Measure builds, tests, imports, and other commands from spawn to leader exit; us
 
 This sampling monitor does not profile functions or run statistical benchmarks.
 
+[Documentation](https://run-chart.gtktsc.com/documentation) · [Usage guide](https://run-chart.gtktsc.com/usage) · [Examples](https://run-chart.gtktsc.com/examples) · [npm package](https://www.npmjs.com/package/run-chart)
+
 ## Requirements
 
 - **Node.js 22.18.0 or later**, with ESM and CommonJS support.
@@ -2186,6 +2188,12 @@ node scripts/overhead.mjs
 ```
 
 Rerun the checks after changing source or dependencies. Recheck native behavior on each release platform; historical or synthetic evidence alone does not establish a current native pass.
+
+## Related projects
+
+- [simple-ascii-chart](https://simple-ascii-chart.gtktsc.com): ASCII charts for the terminal in JavaScript and TypeScript.
+- [simple-csv-tools](https://simple-csv-tools.gtktsc.com): csvkit-style CSV command-line tools and a typed API for Node.js.
+- [More projects by the author](https://gtktsc.com/en/projects).
 
 ## License
 
