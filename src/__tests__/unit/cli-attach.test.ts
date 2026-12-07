@@ -42,8 +42,8 @@ const emptySamples = {
 };
 
 describe('attach command lifecycle', () => {
-  let intListeners: NodeJS.SignalsListener[];
-  let termListeners: NodeJS.SignalsListener[];
+  let intListeners: ReturnType<NodeJS.Process['listeners']>;
+  let termListeners: ReturnType<NodeJS.Process['listeners']>;
   let tty: PropertyDescriptor | undefined;
   const live = { update: jest.fn(), stop: jest.fn() };
   const output = { publish: jest.fn(), dispose: jest.fn() };

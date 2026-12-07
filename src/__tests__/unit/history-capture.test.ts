@@ -62,7 +62,7 @@ const attachOptions = (): Extract<ParsedCli, { mode: 'attach' }> => ({
 describe('opt-in capture history', () => {
   let directory: string;
   let historyDir: string;
-  let signals: [NodeJS.SignalsListener[], NodeJS.SignalsListener[]];
+  let signals: [ReturnType<NodeJS.Process['listeners']>, ReturnType<NodeJS.Process['listeners']>];
   const timeline = {
     add: jest.fn(),
     finish: jest.fn(),
