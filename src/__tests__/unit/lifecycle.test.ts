@@ -200,6 +200,110 @@ describe('serial resource collection', () => {
     expect(collection.groupIdentity().members.size).toBe(0);
     expect(jest.getTimerCount()).toBe(0);
   });
+  describe('a snapshot in flight when the target ends', () => {
+    const inFlight = () => {
+      let settleRead!: {
+        resolve: (value: ProcessSnapshot) => void;
+        reject: (cause: Error) => void;
+      };
+      let calls = 0;
+      const backend: SamplingBackend = {
+        name: 'darwin-ps',
+        preflight: async () => {},
+        dispose: async () => {},
+        snapshot: () => {
+          calls += 1;
+          if (calls === 1) return Promise.resolve(snapshot(0));
+          return new Promise<ProcessSnapshot>((resolve, reject) => {
+            settleRead = { resolve, reject };
+          });
+        },
+      };
+      const history = createHistory(10);
+      const diagnostics = createDiagnostics();
+      const collection = startCollection({
+        backend,
+        pid: 100001,
+        started: 0,
+        intervalMs: 100,
+        now: () => Date.now(),
+        scheduler,
+        history,
+        diagnostics,
+      });
+      return { collection, history, diagnostics, read: () => settleRead };
+    };
+    beforeEach(() => jest.setSystemTime(0));
+
+    it('is kept when it still saw the live root, counting collection only until the end', async () => {
+      const { collection, history, diagnostics, read } = inFlight();
+      await jest.advanceTimersByTimeAsync(115);
+      const finished = collection.finish(115);
+      await jest.advanceTimersByTimeAsync(5);
+      read().resolve(snapshot(100));
+      await finished;
+      const result = history.finish(115);
+      expect(result.samples).toHaveLength(2);
+      expect(result.samples[1]).toMatchObject({
+        elapsedMs: 100,
+        intervalMs: 100,
+        observedCpuPercent: 100,
+        observedRssBytes: 100,
+        collectionDurationMs: 15,
+        cpuQuality: 'complete',
+      });
+      expect(result.summary.cpuCoveredMs).toBe(100);
+      expect(result.summary.cpuCoverageRatio).toBeCloseTo(100 / 115);
+      expect(diagnostics.values()).toEqual([]);
+      await collection.stop();
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+      ['gone', { processes: [], issues: [] }],
+      ['a zombie', { processes: [{ ...snapshot(100).processes[0]!, state: 'Z' }], issues: [] }],
+      [
+        'another process reusing its PID',
+        { processes: [{ ...snapshot(100).processes[0]!, startId: 'replacement' }], issues: [] },
+      ],
+    ] satisfies [string, ProcessSnapshot][])(
+      'is dropped without lowering quality when the root is %s',
+      async (_state, late) => {
+        const { collection, history, diagnostics, read } = inFlight();
+        await jest.advanceTimersByTimeAsync(115);
+        const finished = collection.finish(115);
+        read().resolve(late);
+        await finished;
+        const result = history.finish(115);
+        expect(result.samples).toHaveLength(1);
+        expect(result.summary.cpuCoveredMs).toBe(0);
+        expect(result.rssQuality).toBe('complete');
+        expect(diagnostics.values()).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
+      },
+    );
+
+    it('is dropped silently when the read fails', async () => {
+      const { collection, history, diagnostics, read } = inFlight();
+      await jest.advanceTimersByTimeAsync(115);
+      const finished = collection.finish(115);
+      read().reject(new Error('backend failure'));
+      await finished;
+      expect(history.finish(115).samples).toHaveLength(1);
+      expect(diagnostics.values()).toEqual([]);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('is still canceled by a later stop', async () => {
+      const { collection, history, read } = inFlight();
+      await jest.advanceTimersByTimeAsync(115);
+      void collection.finish(115);
+      const stopped = collection.stop();
+      read().resolve(snapshot(100));
+      await stopped;
+      expect(history.finish(115).samples).toHaveLength(1);
+    });
+  });
   it('degrades snapshot failure and establishes CPU baseline again', async () => {
     let calls = 0;
     jest.setSystemTime(0);

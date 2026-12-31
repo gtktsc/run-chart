@@ -116,7 +116,7 @@ const executeCommand = async (
     exitCode = code;
     exitSignal = signal;
     ended = now();
-    void collection?.stop();
+    void collection?.finish(ended);
     resolveExit();
   };
   const onSpawn = () => {
@@ -148,7 +148,7 @@ const executeCommand = async (
   if (normalized.signal?.aborted) abort();
   try {
     await exited;
-    await collection?.stop();
+    await collection?.finish(ended);
     await lifecycle.waitForStop();
     if (failure) throw spawnError(failure);
     return finishRun(

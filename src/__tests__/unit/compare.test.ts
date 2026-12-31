@@ -89,6 +89,38 @@ describe('saved result comparison', () => {
     expect(JSON.stringify(candidate)).toBe(original);
   });
 
+  it('shows values that differ only by floating-point rounding as equal', () => {
+    const baseline = reportResult();
+    const candidate = {
+      ...baseline,
+      summary: { ...baseline.summary, averageCpuPercent: 160 + 2 ** -45 },
+    };
+    const comparison = compareResults(baseline, candidate);
+    const cpuTime = comparison.metrics.find(({ id }) => id === 'observedCpuMs')!;
+    expect(cpuTime.delta).toBeGreaterThan(0);
+    expect(cpuTime.delta).toBeLessThan(1e-9);
+    const text = renderComparisonResult(comparison);
+    expect(row(text, 'Observed CPU time (s)')).toMatch(/0\.800\s+0\.800\s+0\.000\s+0\.0%/);
+    expect(row(text, 'Average CPU (%)')).toMatch(/160\.0\s+160\.0\s+0\.0\s+0\.0%/);
+    const markdown = renderComparisonResult(comparison, 'markdown');
+    expect(markdown).toContain('| 0.800 | 0.800 | 0.000 | 0.0% |');
+    for (const output of [text, markdown]) expect(output).not.toMatch(/\de-\d/);
+    expect(JSON.parse(renderComparisonResult(comparison, 'json')).metrics).toEqual(
+      comparison.metrics,
+    );
+  });
+
+  it('still shows a real difference smaller than the displayed precision', () => {
+    const baseline = reportResult();
+    const candidate = {
+      ...baseline,
+      summary: { ...baseline.summary, maxCpuPercent: baseline.summary.maxCpuPercent! + 0.0007 },
+    };
+    expect(row(renderComparison(baseline, candidate), 'Max CPU (%)')).toMatch(
+      /240\.0\s+240\.0\s+\+7\.00e-4\s+\+2\.92e-4%/,
+    );
+  });
+
   it('keeps finite extreme values readable and bounds terminal lines', () => {
     const result = reportResult();
     const baseline = {

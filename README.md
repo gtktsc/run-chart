@@ -40,21 +40,19 @@ Build a verified tarball, then install the CLI globally:
 
 ```sh
 npm run release:pack
-npm install -g ./run-chart-0.1.0.tgz
+npm install -g ./run-chart-0.1.1.tgz
 run-chart --help
 ```
 
 For API use, install it in your project:
 
 ```sh
-npm install /path/to/run-chart-0.1.0.tgz
+npm install /path/to/run-chart-0.1.1.tgz
 ```
 
 Use the tarball filename for your version; installation runs no builds or tests. It contains ESM, CommonJS, both TypeScript declaration formats, the executable, this README, and the license.
 
-### From npm after publication
-
-Once a registry release is available, use:
+### From npm
 
 ```sh
 npm install -g run-chart
@@ -62,7 +60,7 @@ npm install -g run-chart
 npm install run-chart
 ```
 
-These commands do not imply this checkout was published. See [Releasing](#releasing) for maintainer steps.
+A checkout can contain changes that are not on npm yet; see [Release notes](#release-notes). Maintainer steps are in [Releasing](#releasing).
 
 ## Quick start
 
@@ -2059,8 +2057,8 @@ Version bumps update both manifests; builds read CLI and saved-result versions f
 Inspect the verified local artifact:
 
 ```sh
-tar -tzf run-chart-0.1.0.tgz
-shasum -a 256 run-chart-0.1.0.tgz
+tar -tzf run-chart-0.1.1.tgz
+shasum -a 256 run-chart-0.1.1.tgz
 ```
 
 The checksum identifies that exact tarball. Keep it outside this README, which the tarball contains.
@@ -2069,7 +2067,7 @@ The checksum identifies that exact tarball. Keep it outside this README, which t
 
 The historical observations below predate the functional expansion. See [Functional acceptance evidence](#functional-acceptance-evidence) for earlier functional verification; history verification is recorded separately.
 
-CI defines six jobs: `ubuntu-latest` and `macos-latest`, each with Node 22, Node 24, and exact Node 22.18.0. Each runs `npm ci`, `npm run check`, then `node scripts/examples.mjs`.
+CI defines eight jobs: `ubuntu-latest` and `macos-latest`, each with Node 22, Node 24, Node 26, and exact Node 22.18.0. Each runs `npm ci`, `npm run check`, then `node scripts/examples.mjs`.
 
 Local native evidence appears below. The configured matrix does not establish a hosted CI pass.
 
@@ -2097,7 +2095,19 @@ Report collection timing covers snapshots and scheduling delay, not total tool o
 
 ## Release notes
 
-### 0.1.0 — unreleased
+### Unreleased
+
+- CPU coverage keeps a snapshot in flight when the command exits, if it still saw the live command.
+- `repeat` text statistics round to three decimals; the series manifest keeps the unrounded values.
+- Comparison text and Markdown show values that differ only by floating-point rounding as equal; JSON is unchanged.
+
+### 0.1.1 — 2026-12-07
+
+- Package metadata for npm: homepage, repository, issue tracker, author, funding, and keywords.
+- README links to the documentation site and related projects.
+- Updated development dependencies and CI on Node 26; no changes to the CLI, the API, or saved files.
+
+### 0.1.0 — 2026-09-09
 
 - CPU/RSS timelines, statistics, private JSON, and a portable ESM/CJS API.
 - Explicit `run`, command help, `--cwd`, `--timeout`, and summary reports.
