@@ -5,6 +5,7 @@ import type { ComparisonContext, ComparisonFormat, ComparisonResult } from '@mod
 import { buildComparison } from '@services/comparison/compare';
 import { COMPARISON_METRICS } from '@services/comparison/metrics';
 import { RunChartError } from '@services/errors';
+import { near } from '@services/validation/result-values';
 
 import { coverageText, terminationText, warningLines } from './summary';
 
@@ -22,12 +23,19 @@ const comparisonRows = (result: ComparisonResult): string[][] => [
   ['Metric', 'Baseline', 'Candidate', 'Delta', 'Change'],
   ...COMPARISON_METRICS.map(({ id, label, scale, precision }) => {
     const metric = result.metrics.find((entry) => entry.id === id)!;
-    const change = numberText(metric.changePercent, 1, true);
+    // Values that differ only by accumulated rounding are shown as equal; JSON keeps the raw delta.
+    const equal =
+      metric.baseline !== null &&
+      metric.candidate !== null &&
+      near(metric.baseline, metric.candidate);
+    const delta = equal ? 0 : metric.delta;
+    const changePercent = equal && metric.changePercent !== null ? 0 : metric.changePercent;
+    const change = numberText(changePercent, 1, true);
     return [
       label,
       numberText(metric.baseline === null ? null : metric.baseline / scale, precision),
       numberText(metric.candidate === null ? null : metric.candidate / scale, precision),
-      numberText(metric.delta === null ? null : metric.delta / scale, precision, true),
+      numberText(delta === null ? null : delta / scale, precision, true),
       change === 'unavailable' ? change : `${change}%`,
     ];
   }),

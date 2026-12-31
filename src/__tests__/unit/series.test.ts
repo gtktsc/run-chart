@@ -355,6 +355,36 @@ describe('explicit repeated runs', () => {
     expect(() => renderSeries(result, { width: 19 })).toThrow(/width/i);
   });
 
+  it('rounds statistics in the text report and keeps them unrounded in the manifest', async () => {
+    const durations = [620.3101670000001, 620.8615419999996, 622.110959];
+    const { result } = await repeatCommandWithDependencies(
+      command,
+      { runs: 3, outputDir },
+      {
+        run: async (_command, _options, _phase, index) => {
+          const run = reportResult();
+          const durationMs = durations[index - 1]! + 1000;
+          return {
+            ...run,
+            durationMs,
+            summary: { ...run.summary, cpuCoverageRatio: run.summary.cpuCoveredMs / durationMs },
+          };
+        },
+      },
+    );
+    const report = renderSeries(result, { width: 240 });
+    expect(report).toContain(
+      'durationMs: median 1620.862 ms, min 1620.31 ms, max 1622.111 ms; 3 included, 0 excluded',
+    );
+    expect(report).not.toMatch(/\d\.\d{4,}/);
+    const manifest = parseSeries(await readFile(join(outputDir, 'series.json'), 'utf8'));
+    expect(manifest.statistics.durationMs).toMatchObject({
+      min: 1620.3101670000001,
+      median: 1620.8615419999996,
+      max: 1622.110959,
+    });
+  });
+
   it('validates saved series structure, inert filenames and recomputed statistics', async () => {
     const outcome = await repeatCommandWithDependencies(
       command,

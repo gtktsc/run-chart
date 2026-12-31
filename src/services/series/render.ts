@@ -24,8 +24,9 @@ export const renderSeries = (
     `Attempts: ${measured} measured / ${series.requested.runs} requested; ${warmup} warmup / ${series.requested.warmup} requested`,
     `Result: ${series.completion.reason}; status ${series.completion.exitCode}`,
     ...Object.entries(series.statistics).map(([metric, statistic]) => {
+      // Text rounds to three decimals; the series manifest keeps the unrounded values.
       const value = (entry: number | null) =>
-        entry === null ? 'unavailable' : `${entry} ${statistic.unit}`;
+        entry === null ? 'unavailable' : `${Number(entry.toFixed(3))} ${statistic.unit}`;
       return `${metric}: median ${value(statistic.median)}, min ${value(statistic.min)}, max ${value(statistic.max)}; ${statistic.count} included, ${statistic.excluded} excluded`;
     }),
     ...(series.completion.error
